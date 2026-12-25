@@ -23,6 +23,7 @@ import type { Scarti } from './scarti.ts'
 import { AUTOMATICHE, type Automatica } from '../comune/scelta-fonte.ts'
 import type { DaCercare, Importazione, Voce } from './importa.ts'
 import type { Lettura } from './lettura.ts'
+import { altriNomi, provaNomi, type AltriNomi } from './altri-nomi.ts'
 import { chiaveTitolo, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
 import type { Qualita } from './qualita.ts'
 import type { Tagli } from './tagli.ts'
@@ -138,7 +139,14 @@ export function creaApp(p: Parti): Api {
   app.get<{ Querystring: { q: string; sito?: Sito } }>('/api/cerca', { schema: { querystring: oggetto({ q: testo, sito }, ['q']) } }, async (r) => {
     const pause = new Set(coda.stato().pause.map((x) => x.sito)), qui = [...fonti.sorgenti].filter(([k]) => !pause.has(k) && (!r.query.sito || k === r.query.sito))
     const e = await Promise.all(qui.map(([k, s]) => conPausa(coda, k, () => s.cerca(r.query.q))))
-    return { trovate: conPresenza(e.flatMap((x) => fallito(x) ? [] : x)), errori: e.filter(fallito) }
+    const trovate = e.flatMap((x) => fallito(x) ? [] : x), altri = r.query.sito ? undefined : altriNomi(r.query.q, trovate, qui.filter((_, i) => !fallito(e[i])).map(([k]) => k))
+    return { trovate: conPresenza(trovate), errori: e.filter(fallito), ...(altri && { altri }) }
+  })
+  // Secondo giro: dove il primo nome non ha trovato la serie si provano gli altri, finché uno corrisponde.
+  app.post<{ Body: AltriNomi }>('/api/cerca/altri', { schema: { body: oggetto({ nomi: { type: 'array', items: testo, minItems: 1, maxItems: 6 }, siti: { type: 'array', items: sito, minItems: 1, maxItems: 50 } }) } }, async (r) => {
+    const pause = new Set(coda.stato().pause.map((x) => x.sito))
+    const e = await Promise.all([...fonti.sorgenti].filter(([k]) => r.body.siti.includes(k) && !pause.has(k)).map(([k, s]) => provaNomi(r.body.nomi, async (n) => { const x = await conPausa(coda, k, () => s.cerca(n)); return fallito(x) ? null : x })))
+    return { trovate: conPresenza(e.flat()) }
   })
   app.get<{ Querystring: { sito: Sito; ref: string } }>('/api/copertina', { schema: { querystring: oggetto({ sito, ref: testo }) } }, async (r, a) => {
     const u = copertine.get(`${r.query.sito}/${r.query.ref}`), b = u ? await p.copertine.miniatura(u) : null, tipo = b && tipoDi(Buffer.from(b))

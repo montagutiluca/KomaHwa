@@ -207,3 +207,8 @@ test('i download dicono il capitolo e se ne esiste già una copia salvata', asyn
   const x = await nuova(t); await x.chiedi('PUT', '/api/coda', { sospesa: true }); const id = await x.aggiungi({ scarica: 'tutto' }), r = (await x.chiedi('GET', '/api/coda')).j.righe
   assert.deepEqual(r.map((y: any) => [y.numero, y.salvato]), [['1', false], ['2', false]]); await x.chiedi('POST', '/api/capitoli/scarta', { capitoli: [r[0].capitolo], file: 'tieni' }); assert.deepEqual((await x.chiedi('GET', '/api/coda')).j.righe.map((y: any) => y.numero), ['2']); assert.ok(id)
 })
+test('ricerca con gli altri nomi: solo sui siti indicati e solo titoli uguali', async (t) => {
+  const x = await nuova(t), p = (await x.chiedi('GET', '/api/cerca?q=prova')).j; assert.equal(p.altri, undefined, 'l’hanno trovata tutti'); const u = (await x.chiedi('GET', '/api/cerca?q=altro%20uno')).j; assert.deepEqual(u.altri, undefined, 'due la trova con il titolo principale')
+  const r = await x.chiedi('POST', '/api/cerca/altri', { nomi: ['Boh', 'Altro due'], siti: ['due', 'mai'] }); assert.deepEqual(r.j.trovate.map((s: any) => s.sito), ['due']); assert.deepEqual((await x.chiedi('POST', '/api/cerca/altri', { nomi: ['Boh'], siti: ['uno', 'due'] })).j.trovate, [])
+  x.m.giu.add('due'); assert.deepEqual((await x.chiedi('POST', '/api/cerca/altri', { nomi: ['Prova'], siti: ['uno', 'due'] })).j.trovate.map((s: any) => s.sito), ['uno'])
+})

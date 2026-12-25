@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { LINGUE, type Lingua } from '../comune/tipi.ts'
 import type { ModoScarica } from '../motore/libreria.ts'
-import { chiama, testoErrore, useDati, type Conteggi, type Impostazioni, type StatoAccesso, type StatoFonti, type Trovata } from './api.ts'
+import { chiama, useDati, type Conteggi, type Impostazioni, type StatoAccesso, type StatoFonti, type Trovata } from './api.ts'
 import { app } from './app.ts'
+import { useRicerca } from './ricerca.ts'
 import { A, capitoli, Finestra, Ic, NOME_LINGUA, SCARICA, Segnaposto, useAvviso, useAzione, vai } from './base.tsx'
 
 type Conti = Partial<Record<Lingua, Conteggi>>
 type Anteprima = { sorgenti: { serie: Trovata; lingue: Conti }[]; lingue: Conti }
-type Ricerca = { trovate: Trovata[]; errori: { sito: string; messaggio: string }[] }
 export const dettaglio = (c: Conteggi) => c.aPagamento + c.registrazione === 0 ? 'tutti gratuiti' : [`${c.liberi} gratuiti`, c.aPagamento && `${c.aPagamento} a pagamento`, c.registrazione && `${c.registrazione} con registrazione`].filter(Boolean).join(', ')
 const rif = (t: Trovata) => ({ sito: t.sito, ref: t.ref }), chiave = (t: Trovata) => `${t.sito}/${t.ref}`
 
@@ -20,7 +20,7 @@ const Logo = ({ f }: { f: { nome: string; logo?: string } }) => f.logo ? <img sr
 
 /** Senza `collega` aggiunge una serie nuova; con `collega` cerca altre sorgenti per quella serie. */
 export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: number; titolo: string; collegamenti: { sito: string; nome: string }[] } }) {
-  const [testo, setTesto] = useState(collega?.titolo ?? ''), [r, setR] = useState<Ricerca | null>(null), [errore, setErrore] = useState(''), [cerca, setCerca] = useState(false), [scelta, setScelta] = useState<Anteprima | null>(null), [apre, setApre] = useState('')
+  const [testo, setTesto] = useState(collega?.titolo ?? ''), { r, errore, cerca, ancora, invia: ricerca } = useRicerca(), [scelta, setScelta] = useState<Anteprima | null>(null), [apre, setApre] = useState('')
   const [scelte, setScelte] = useState<Trovata[]>([]) // restano anche cambiando ricerca: la stessa serie può avere titoli diversi
   const { dati: fonti } = useDati<StatoFonti>('/api/fonti', ['fonti']), { dati: imp } = useDati<Impostazioni>('/api/impostazioni', []), avviso = useAvviso(), { attesa, fai } = useAzione()
   const { dati: nas } = useDati<StatoAccesso>('/api/accesso', []), mano = fonti?.fonti.filter((f) => f.inizio && !f.segue) ?? []
@@ -30,8 +30,7 @@ export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: 
     e.preventDefault(); const q = testo.trim(); if (!q || cerca) return
     const host = URL.canParse(q) ? new URL(q).hostname : '', mano = host && app ? fonti?.fonti.find((f) => !f.segue && f.domini?.some((d) => d === host || d.startsWith('*.') && host.endsWith(d.slice(1)))) : undefined
     if (mano) { if (await fai(() => app!.apriSito(mano.id, q))) chiudi(); return }
-    setCerca(true); setErrore(''); setR(null)
-    try { setR(/^https?:\/\//i.test(q) ? { trovate: [await chiama<Trovata>('POST', '/api/riconosci', { indirizzo: q })], errori: [] } : await chiama<Ricerca>('GET', '/api/cerca?q=' + encodeURIComponent(q))) } catch (x) { setErrore(testoErrore(x)) } finally { setCerca(false) }
+    await ricerca(q)
   }
   const spunta = (t: Trovata) => setScelte((l) => l.some((x) => chiave(x) === chiave(t)) ? l.filter((x) => chiave(x) !== chiave(t)) : [...l.filter((x) => x.sito !== t.sito), t]) // una voce per sito: scegliendone un'altra, sostituisce la prima
   const apri = (l: Trovata[]) => { setApre(l.length > 1 ? 'tutte' : chiave(l[0]!)); void fai(async () => setScelta(await chiama<Anteprima>('POST', '/api/anteprima', { sorgenti: l.map(rif) }))).then(() => setApre('')) }
@@ -57,6 +56,7 @@ export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: 
           : collega ? <button className="b mite" disabled={attesa} aria-busy={qui} onClick={() => unisci([t], collega)} aria-label={`Collega ${t.titolo} da ${nome(t.sito)}`}>{qui ? 'Collego…' : 'Collega'}</button>
           : <span className="azioni-t">{t.simile && <button className="b mite" disabled={attesa} aria-busy={qui} onClick={() => unisci([t], t.simile!)}>Collega</button>}<button className={`b ${t.simile ? '' : 'mite'}`} disabled={attesa} aria-busy={qui} onClick={() => apri([t])} aria-label={`Scegli ${t.titolo} da ${nome(t.sito)}`}>{qui ? 'Leggo…' : t.simile ? 'Aggiungi a parte' : 'Scegli'}</button></span>}
       </div> })}
+      {ancora && <p className="sec" style={{ padding: '14px 0' }}>Provo gli altri nomi della serie sulle sorgenti che non l’hanno trovata…</p>}
       {(app || nas?.attivo) && !cerca && mano.length > 0 && <section className="siti-mano"><h3>Siti da aprire</h3><p className="sec">Qui non si possono cercare: apri il sito, trova la serie e {app ? 'aggiungila dalla sua finestra' : 'premi l’estensione di KomaHwa'}.</p>
         <div>{mano.map((f) => !app ? <a className="b bordo" key={f.id} href={f.inizio} target="_blank" rel="noreferrer" aria-label={`Apri ${f.nome} in un’altra scheda`}><Logo f={f} /><span>{f.nome}</span><Ic n="esterno" /></a> : <button type="button" className="b bordo" key={f.id} disabled={attesa} aria-label={`Apri ${f.nome}`} onClick={() => void fai(() => app!.apriSito(f.id)).then((ok) => { if (ok) chiudi() })}><Logo f={f} /><span>{f.nome}</span><Ic n="esterno" /></button>)}</div></section>}
     </div>

@@ -5,6 +5,7 @@ import { CopertinaTrovata } from './Aggiungi.tsx'
 import { chiama, testoErrore, useDati, type StatoFonti, type Trovata } from './api.ts'
 import { A, Finestra, Ic, SCARICA, useAzione } from './base.tsx'
 import { perRicerca } from '../comune/numero.ts'
+import { useRicerca } from './ricerca.ts'
 import { STATI, VOTI, votoScritto } from './filtri.ts'
 
 /** Una voce proposta o scelta su un sito. Chi la toglie la vede ancora, spenta. `dubbia`: è uguale solo un titolo alternativo e nessuno ha ancora deciso. */
@@ -101,11 +102,10 @@ export function Importa() {
 
 /** Nomi simili già trovati, oppure una ricerca con un altro titolo. Una voce per sito. */
 function ScegliFonti({ r, nome, chiudi, cambia }: { r: Riga; nome(s: string): string; chiudi(): void; cambia(f: Riga['fonti']): void }) {
-  const [testo, setTesto] = useState(r.titolo), [esito, setEsito] = useState<{ trovate: Trovata[]; errori: { sito: string; messaggio: string }[] } | null>(null), [attesa, setAttesa] = useState(false), [errore, setErrore] = useState(''), ferme = occupati(r)
+  const [testo, setTesto] = useState(r.titolo), { r: esito, errore, cerca: attesa, ancora, invia: ricerca } = useRicerca(), ferme = occupati(r)
   async function invia(e: FormEvent) {
     e.preventDefault(); const q = testo.trim(); if (!q || attesa) return
-    setAttesa(true); setErrore(''); setEsito(null)
-    try { setEsito(/^https?:\/\//i.test(q) ? { trovate: [await chiama<Trovata>('POST', '/api/riconosci', { indirizzo: q })], errori: [] } : await chiama('GET', '/api/cerca?q=' + encodeURIComponent(q))) } catch (x) { setErrore(testoErrore(x)) } finally { setAttesa(false) }
+    await ricerca(q)
   }
   const elenco = esito?.trovate ?? r.candidate
   return <Finestra titolo={`Fonti di "${r.titolo}"`} chiudi={chiudi}>
@@ -120,7 +120,8 @@ function ScegliFonti({ r, nome, chiudi, cambia }: { r: Riga; nome(s: string): st
       {!attesa && elenco.map((t) => { const f = r.fonti[t.sito], si = !!f?.si && f.t.ref === t.ref, ferma = ferme.includes(t.sito); return <div className={`trovata ${si ? 'si' : ''}`} key={`${t.sito}/${t.ref}`}>
         <label><input type="checkbox" checked={si} disabled={ferma || t.serie !== undefined} onChange={() => cambia({ ...r.fonti, [t.sito]: { t, si: !si } })} aria-label={`${t.titolo} da ${nome(t.sito)}`} /><CopertinaTrovata t={t} />
           <span className="testo"><b className="due">{t.titolo}</b><span className="sec due"><span className="et">{nome(t.sito)}</span>{t.titoliAlt[0] && ` anche ${t.titoliAlt[0]}`}</span></span></label>
-        {ferma ? <span className="et">Fonte già scelta</span> : t.serie !== undefined ? <span className="et">Già in libreria</span> : <a className="b solo" href={t.indirizzo} target="_blank" rel="noreferrer noopener" aria-label={`Guarda ${t.titolo} su ${nome(t.sito)}`}><Ic n="esterno" /></a>}</div> })}</div>
+        {ferma ? <span className="et">Fonte già scelta</span> : t.serie !== undefined ? <span className="et">Già in libreria</span> : <a className="b solo" href={t.indirizzo} target="_blank" rel="noreferrer noopener" aria-label={`Guarda ${t.titolo} su ${nome(t.sito)}`}><Ic n="esterno" /></a>}</div> })}
+      {ancora && <p className="sec" style={{ padding: '14px 0' }}>Provo gli altri nomi della serie sulle fonti che non l’hanno trovata…</p>}</div>
     <div className="piede"><button className="b pieno" onClick={chiudi}>Fatto</button></div></Finestra>
 }
 
