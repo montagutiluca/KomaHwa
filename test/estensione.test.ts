@@ -14,7 +14,7 @@ const CAP = (n: string): PaginaVista => ({ tipo: 'capitolo', serie: SERIE, capit
 async function nuova(t: TestContext) {
   let k: Awaited<ReturnType<typeof creaMotore>> | undefined, codice = ''; t.after(() => k?.chiudi())
   const c = cartella(t), m = { spento: false, cadeA: '' , siti: 0 }, immagini: string[] = [], inviate: string[] = [], attese: number[] = [], passi: string[] = [], memoria = new Map<string, unknown>()
-  k = await creaMotore({ ambiente: { dati: join(c, 'dati'), archivio: join(c, 'Archivio'), porta: 4778, host: '0.0.0.0', password: true, nomi: ['nas.test'] }, codice: (x) => { codice = x }, rete: reteFinta(() => { throw new Error('nessuna richiesta') }).rete, base: { versione: '2026.1.1', contratto: 1, fonti: ['mano', 'altro'].map((id) => ({ id, nome: id === 'mano' ? 'Mano' : 'Altro', modo: 'mano' as const, cattura: () => ({ inizio: `https://${id}.test/`, domini: [`${id}.test`, `*.${id}.test`], leggi: (h: string) => JSON.parse(h) as PaginaVista }) })) } })
+  k = await creaMotore({ ambiente: { dati: join(c, 'dati'), archivio: join(c, 'Archivio'), porta: 4778, host: '0.0.0.0', password: true, nomi: ['nas.test'] }, codice: (x) => { codice = x }, rete: reteFinta(() => { throw new Error('nessuna richiesta') }).rete, base: { versione: '2026.1.1', contratto: 1, fonti: ['mano', 'altro', 'scheda'].map((id) => ({ id, nome: id === 'mano' ? 'Mano' : id === 'altro' ? 'Altro' : 'Scheda', modo: 'mano' as const, cattura: () => ({ inizio: `https://${id}.test/`, domini: [`${id}.test`, `*.${id}.test`], ...(id === 'scheda' && { nellaPagina: true }), leggi: (h: string) => JSON.parse(h) as PaginaVista }) })) } })
   const casa = async (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object, cookie = '') => k!.app.inject({ method, url, headers: { host: 'nas.test:4778', cookie }, ...(payload && { payload }) })
   const cookie = String((await casa('POST', '/api/accesso', { password: 'una frase lunga', codice })).headers['set-cookie']).split(';')[0]!, chiave = (await casa('POST', '/api/accesso/chiavi', { nome: 'x' }, cookie)).json().chiave as string
   const rete = async (u: string, o: RequestInit = {}): Promise<Response> => {
@@ -82,4 +82,11 @@ test('annullare un capitolo in fila lo toglie subito e non ferma gli altri', asy
 test('annullare a metà ferma le richieste; premendo di nuovo riprende da lì', async (t) => {
   const x = await nuova(t), ferma = new AbortController(); await assert.rejects(clic(x.pagina(CAP('7')), { ...x.o, segnale: ferma.signal, passo: ({ fatte }) => { if (fatte === 2) ferma.abort() } }), Annullato)
   assert.equal(x.immagini.length, 2); assert.deepEqual(x.capitoli(), []); assert.match(await x.clic(CAP('7')), /salvato/); assert.equal(x.immagini.filter((u) => u.includes('/7/')).length, 4)
+})
+test('se le immagini rispondono solo alla pagina aperta, le chiede la scheda; chiusa lei, lo spiega', async (t) => {
+  const x = await nuova(t), chieste: string[] = []; let resta = false, chiusa = false, stato = 200
+  const o = { ...x.o, noto: (y: { resta?: boolean }) => { resta ||= !!y.resta }, daPagina: async (u: string) => { if (chiusa) throw new Error('No tab'); chieste.push(u); return { stato, byte: new Uint8Array(await (await x.o.rete(u)).arrayBuffer()) } } }
+  const P = (n: string) => ({ ...x.pagina(JSON.parse(JSON.stringify(CAP(n)).replaceAll('mano', 'scheda').replace('"Prova"', '"Nella scheda"')) as PaginaVista), indirizzo: 'https://scheda.test/x/' + n })
+  assert.match(await clic(P('7'), o), /salvato/); assert.equal(chieste.filter((u) => u.includes('/7/')).length, 4); assert.equal(resta, true)
+  chiusa = true; await assert.rejects(clic(P('8'), o), /lascia la scheda/); chiusa = false; stato = 403; await assert.rejects(clic(P('9'), o), /rifiutato/)
 })

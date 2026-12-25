@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { backup, type DatabaseSync } from 'node:sqlite'
 import { ErroreUtente } from '../comune/errore.ts'
 import { numeroPulito } from '../comune/numero.ts'
-import type { Sito } from '../comune/tipi.ts'
+import { erroreSorgente } from '../comune/errore.ts'
+import type { SerieTrovata, Sito } from '../comune/tipi.ts'
 import { conPausa, fallito, type creaAggiornamento, type ErroreSito } from './aggiornamento.ts'
 import type { Coda } from './coda.ts'
 import { transazione } from './db.ts'
@@ -15,22 +16,31 @@ export type RigaKenmei = Dati & { riga: number; /** cosa non si è capito: il re
 export type RigaAnteprima = RigaKenmei & {
   fonte?: { sito: Sito; ref: string; nome: string; modo: 'auto' | 'mano' }
   /** `certa`: stesso indirizzo. Altrimenti ha solo lo stesso titolo. */
-  gia?: { id: number; titolo: string; letto?: string; certa: boolean }
+  gia?: { id: number; titolo: string; letto?: string; certa: boolean; /** già collegati */ siti: Sito[] }
 }
-export type Voce = Dati & { /** serie nuova anche se ce n'è una con lo stesso titolo */ aParte?: boolean }
-export type EsitoImportazione = { nuove: number; unite: number; avanzate: number; senzaSorgente: number }
+/** `salta`: siti da non interrogare, perché la serie ce li ha già. */
+export type DaCercare = { riga: number; titolo: string; salta: Sito[] }
+/** `esatte`: stesso titolo, a parte maiuscole, accenti e punteggiatura; se non c'è, stesso titolo alternativo. */
+export type TrovateRiga = { riga: number; sito: Sito; /** solo un titolo alternativo è uguale: può essere un'opera collegata, decide la persona */ alternativo?: true; esatte: SerieTrovata[]; simili: SerieTrovata[] }
+export type StatoRicerca = { inCorso: boolean; fatte: number; totale: number; errori: ErroreSito[]; trovate: TrovateRiga[] }
+export type Voce = Dati & { /** serie nuova anche se ce n'è una con lo stesso titolo */ aParte?: boolean; /** indirizzi della serie su altri siti, scelti nell'anteprima */ altre?: string[] }
+export type EsitoImportazione = { nuove: number; unite: number; avanzate: number; /** fonti collegate */ collegate: number; senzaSorgente: number }
 export type StatoImportazione = { inCorso: boolean; fatte: number; totale: number; errori: ErroreSito[] }
 export interface Importazione {
   anteprima(testo: string): RigaAnteprima[]
   importa(voci: Voce[], scarica: ModoScarica): Promise<EsitoImportazione>
   stato(): StatoImportazione
+  /** Cerca ogni titolo su tutte le fonti, in sottofondo. Ferma la ricerca di prima; senza righe la chiude. */
+  cerca(righe: DaCercare[]): void
+  /** I risultati dal numero `da` in poi. */
+  ricerca(da: number): StatoRicerca
   /** Copertine e capitoli che mancano ancora, per esempio dopo un riavvio. */
   avvia(): void
   ferma(): Promise<void>
 }
 
 const STATI: Record<string, StatoLettura> = { reading: 'lettura', plan_to_read: 'daLeggere', on_hold: 'pausa', completed: 'completata', dropped: 'abbandonata' }
-const NON_KENMEI = 'Questo file non è l’elenco esportato da Kenmei: scegli il file .csv scaricato da lì'
+const NON_KENMEI = 'Questo file non è l’elenco esportato da Kenmei: scegli il file .csv scaricato da lì', TENTATIVI = 3, SIMILI = 4, LENTA = 8000
 
 /** Un campo tra virgolette può contenere virgole, virgolette raddoppiate e a capo. */
 function leggiCsv(testo: string): string[][] {
@@ -92,6 +102,27 @@ export function creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, cop
     for (const e of (await aggiorna(serie)).errori) errori.set(e.sito, e.messaggio)
   }
   const primoSito = (serie: number) => db.prepare('SELECT sito FROM collegamento WHERE serie = ? ORDER BY ordine').all(serie).map((l) => String(l.sito)).find((x) => fonti.sorgenti.has(x))
+  let giro: { fatte: number; totale: number; errori: Map<Sito, string>; trovate: TrovateRiga[]; siti: number } | null = null, ricerche: Promise<unknown> = Promise.resolve()
+  function cerca(righe: DaCercare[]) {
+    if (chiusa) return
+    const pause = new Set(coda.stato().pause.map((p) => p.sito)), lavori = [...fonti.sorgenti].filter(([k]) => !pause.has(k)).map(([sito, s]) => ({ sito, s, righe: righe.filter((r) => !r.salta.includes(sito)) })).filter((l) => l.righe.length)
+    const g = giro = { fatte: 0, totale: lavori.reduce((n, l) => n + l.righe.length, 0), errori: new Map<Sito, string>(), trovate: [] as TrovateRiga[], siti: lavori.length }
+    ricerche = Promise.all(lavori.map(async ({ sito, s, righe }) => {
+      let male = 0, lente = 0, fatte = 0; const viste = new Map<string, SerieTrovata[]>()
+      for (const r of righe) {
+        if (chiusa || giro !== g) return
+        const k = chiaveTitolo(r.titolo), via = ora(), x = viste.get(k) ?? await conPausa(coda, sito, () => s.cerca(r.titolo))
+        if (fallito(x)) { g.errori.set(sito, x.messaggio); if (++male === TENTATIVI || coda.stato().pause.some((p) => p.sito === sito)) break } // a un sito in difficoltà non si insiste
+        else {
+          male = 0; viste.set(k, x); const buone = x.filter((t) => s.riconosci(t.indirizzo) === t.ref), uguale = (t: SerieTrovata) => k !== '' && [t.titolo, ...t.titoliAlt].some((y) => chiaveTitolo(y) === k)
+          const uguali = buone.filter(uguale), stesso = uguali.filter((t) => chiaveTitolo(t.titolo) === k), esatte = stesso.length ? stesso : uguali, simili = buone.filter((t) => !esatte.includes(t)).slice(0, SIMILI); if (esatte.length || simili.length) g.trovate.push({ riga: r.riga, sito, ...(esatte.length && !stesso.length && { alternativo: true as const }), esatte, simili })
+        }
+        g.fatte++; fatte++
+        if (fatte > 1 && ora() - via > LENTA && ++lente === TENTATIVI) { g.errori.set(sito, 'Risponde troppo lentamente: ricerca interrotta. Puoi cercare le singole serie.'); break } // la prima può leggere l'elenco intero
+      }
+      g.fatte += righe.length - fatte
+    })).then((x) => x, (e) => console.error('Ricerca:', erroreSorgente(e)?.message ?? e)).finally(() => { g.siti = 0 })
+  }
   function lavora(serie: number[]) {
     for (const s of serie) if (!fila.has(s)) { fila.add(s); totale++ }
     if (!fila.size || chiusa) return
@@ -110,18 +141,19 @@ export function creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, cop
       const righe = leggiKenmei(testo), titoli = titoliDi(db), gia = new Map(libreria.elenco({ ordine: 'titolo' }).map((s) => [s.id, s]))
       return righe.map((r) => {
         const fonte = fonteDi(r.indirizzo), mia = fonte && collegata(fonte), s = gia.get(mia ?? simile(r, fonte, titoli) ?? 0)
-        return { ...r, ...(fonte && { fonte }), ...(s && { gia: { id: s.id, titolo: s.titolo, ...(s.letto !== undefined && { letto: s.letto }), certa: mia !== undefined } }) }
+        return { ...r, ...(fonte && { fonte }), ...(s && { gia: { id: s.id, titolo: s.titolo, ...(s.letto !== undefined && { letto: s.letto }), certa: mia !== undefined, siti: s.siti } }) }
       })
     },
     async importa(voci, scarica) {
       if (db.prepare('SELECT 1 FROM serie LIMIT 1').get()) { await mkdir(copie, { recursive: true }); await backup(db, join(copie, `prima-dell-importazione-${new Date(ora()).toISOString().replace(/[:.]/g, '-')}.db`)) }
-      const toccate = new Set<number>(), nuove = new Set<number>(), collegate = new Set<number>(), unite = new Set<number>(), avanzate = new Set<number>()
+      let fontiNuove = 0; const toccate = new Set<number>(), nuove = new Set<number>(), collegate = new Set<number>(), unite = new Set<number>(), avanzate = new Set<number>()
       transazione(db, () => {
         for (const v of voci) {
-          const f = fonteDi(v.indirizzo), mia = (f && collegata(f)) ?? (v.aParte ? undefined : simile(v, f))
-          const da = f || !v.indirizzo && !v.sito ? '' : `Da Kenmei: ${[v.sito, v.indirizzo].filter(Boolean).join(', ')}`
+          const f = fonteDi(v.indirizzo), altre = (v.altre ?? []).map((u) => { const x = fonteDi(u); if (!x) throw new ErroreUtente(`Indirizzo non riconosciuto: ${u}`); return { ...x, indirizzo: u } }), mia = (f && collegata(f)) ?? (v.aParte ? undefined : simile(v, f))
+          const da = f || altre.length || !v.indirizzo && !v.sito ? '' : `Da Kenmei: ${[v.sito, v.indirizzo].filter(Boolean).join(', ')}`
           const id = mia ?? Number(db.prepare('INSERT INTO serie (titolo, stato, note, scarica, aggiuntaIl) VALUES (?, ?, ?, ?, ?)').run(v.titolo, v.stato, [v.note, da].filter(Boolean).join('\n') || null, scarica, ora()).lastInsertRowid)
-          if (f && collegata(f) === undefined) { libreria.collega(id, trovata(v, f)); collegate.add(id) }
+          if (f && collegata(f) === undefined) { libreria.collega(id, trovata(v, f)); collegate.add(id); fontiNuove++ }
+          for (const x of altre) if (collegata(x) === undefined && !db.prepare('SELECT 1 FROM collegamento WHERE serie = ? AND sito = ?').get(id, x.sito)) { libreria.collega(id, { ...trovata(v, x), indirizzo: x.indirizzo }); collegate.add(id); fontiNuove++ }
           // In una serie che c'era già, quello che ha scritto la persona non si tocca.
           const s = db.prepare('SELECT voto, note, etichette FROM serie WHERE id = ?').get(id)!
           db.prepare('UPDATE serie SET voto = ?, note = ?, etichette = ? WHERE id = ?').run(s.voto ?? v.voto ?? null, s.note ?? v.note ?? null, JSON.stringify([...new Set([...JSON.parse(String(s.etichette)) as string[], ...v.etichette])]), id)
@@ -132,10 +164,12 @@ export function creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, cop
       })
       if (!corso) { fatte = totale = 0; errori.clear() }
       lavora([...toccate].filter((id) => collegate.has(id) || db.prepare('SELECT 1 FROM serie WHERE id = ? AND copertina IS NULL').get(id)).filter(primoSito)); cambiata()
-      return { nuove: nuove.size, unite: unite.size, avanzate: avanzate.size, senzaSorgente: [...toccate].filter((id) => !db.prepare('SELECT 1 FROM collegamento WHERE serie = ?').get(id)).length }
+      return { nuove: nuove.size, unite: unite.size, avanzate: avanzate.size, collegate: fontiNuove, senzaSorgente: [...toccate].filter((id) => !db.prepare('SELECT 1 FROM collegamento WHERE serie = ?').get(id)).length }
     },
     stato: () => ({ inCorso: corso !== null, fatte, totale, errori: [...errori].map(([sito, messaggio]) => ({ sito, messaggio })) }),
+    cerca,
+    ricerca: (da) => giro ? { inCorso: giro.siti > 0, fatte: giro.fatte, totale: giro.totale, errori: [...giro.errori].map(([sito, messaggio]) => ({ sito, messaggio })), trovate: giro.trovate.slice(da) } : { inCorso: false, fatte: 0, totale: 0, errori: [], trovate: [] },
     avvia: () => lavora(db.prepare('SELECT id FROM serie WHERE copertina IS NULL').all().map((x) => Number(x.id)).filter(primoSito)),
-    async ferma() { chiusa = true; await corso?.catch(() => {}) },
+    async ferma() { chiusa = true; await Promise.all([corso?.catch(() => {}), ricerche]) },
   }
 }

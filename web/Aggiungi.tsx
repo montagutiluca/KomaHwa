@@ -11,7 +11,7 @@ type Ricerca = { trovate: Trovata[]; errori: { sito: string; messaggio: string }
 export const dettaglio = (c: Conteggi) => c.aPagamento + c.registrazione === 0 ? 'tutti gratuiti' : [`${c.liberi} gratuiti`, c.aPagamento && `${c.aPagamento} a pagamento`, c.registrazione && `${c.registrazione} con registrazione`].filter(Boolean).join(', ')
 const rif = (t: Trovata) => ({ sito: t.sito, ref: t.ref }), chiave = (t: Trovata) => `${t.sito}/${t.ref}`
 
-function CopertinaTrovata({ t }: { t: Trovata }) {
+export function CopertinaTrovata({ t }: { t: Trovata }) {
   const [rotta, setRotta] = useState(false)
   return <span className="cop">{(t.miniatura ?? t.copertina) && !rotta ? <img src={`/api/copertina?sito=${encodeURIComponent(t.sito)}&ref=${encodeURIComponent(t.ref)}`} alt="" loading="lazy" decoding="async" onError={() => setRotta(true)} /> : <Segnaposto />}</span>
 }
@@ -23,12 +23,12 @@ export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: 
   const [testo, setTesto] = useState(collega?.titolo ?? ''), [r, setR] = useState<Ricerca | null>(null), [errore, setErrore] = useState(''), [cerca, setCerca] = useState(false), [scelta, setScelta] = useState<Anteprima | null>(null), [apre, setApre] = useState('')
   const [scelte, setScelte] = useState<Trovata[]>([]) // restano anche cambiando ricerca: la stessa serie può avere titoli diversi
   const { dati: fonti } = useDati<StatoFonti>('/api/fonti', ['fonti']), { dati: imp } = useDati<Impostazioni>('/api/impostazioni', []), avviso = useAvviso(), { attesa, fai } = useAzione()
-  const { dati: nas } = useDati<StatoAccesso>('/api/accesso', []), mano = fonti?.fonti.filter((f) => f.inizio) ?? []
+  const { dati: nas } = useDati<StatoAccesso>('/api/accesso', []), mano = fonti?.fonti.filter((f) => f.inizio && !f.segue) ?? []
   const nome = (s: string) => fonti?.fonti.find((f) => f.id === s)?.nome ?? s
 
   async function invia(e: FormEvent) {
     e.preventDefault(); const q = testo.trim(); if (!q || cerca) return
-    const host = URL.canParse(q) ? new URL(q).hostname : '', mano = host && app ? fonti?.fonti.find((f) => f.domini?.some((d) => d === host || d.startsWith('*.') && host.endsWith(d.slice(1)))) : undefined
+    const host = URL.canParse(q) ? new URL(q).hostname : '', mano = host && app ? fonti?.fonti.find((f) => !f.segue && f.domini?.some((d) => d === host || d.startsWith('*.') && host.endsWith(d.slice(1)))) : undefined
     if (mano) { if (await fai(() => app!.apriSito(mano.id, q))) chiudi(); return }
     setCerca(true); setErrore(''); setR(null)
     try { setR(/^https?:\/\//i.test(q) ? { trovate: [await chiama<Trovata>('POST', '/api/riconosci', { indirizzo: q })], errori: [] } : await chiama<Ricerca>('GET', '/api/cerca?q=' + encodeURIComponent(q))) } catch (x) { setErrore(testoErrore(x)) } finally { setCerca(false) }
@@ -44,7 +44,7 @@ export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: 
     <div className="risultati" aria-live="polite" aria-busy={cerca}>
       {errore && <div className="nota err"><Ic n="attenzione" /><span>{errore}</span></div>}
       {cerca && <p className="sec" style={{ padding: '16px 0' }}>Chiedo a tutte le sorgenti, può volerci qualche secondo.</p>}
-      {!r && !cerca && !errore && <p className="sec" style={{ padding: '16px 0' }}>Cerco in {fonti?.fonti.filter((f) => f.modo === 'auto' && !f.pausa).map((f) => f.nome).join(', ') || 'tutte le sorgenti'}.</p>}
+      {!r && !cerca && !errore && <p className="sec" style={{ padding: '16px 0' }}>Cerco in {fonti?.fonti.filter((f) => (f.modo === 'auto' || f.segue) && !f.pausa).map((f) => f.nome).join(', ') || 'tutte le sorgenti'}.</p>}
       {r?.errori.map((e) => <div className="nota" key={e.sito} style={{ marginTop: 10 }}><Ic n="attenzione" /><span>{nome(e.sito)}: {e.messaggio}</span></div>)}
       {r && !r.trovate.length && <p style={{ padding: '16px 0' }}>Nessuna serie con questo titolo. Prova il nome inglese o quello originale.</p>}
       {r && r.trovate.length > 1 && <p className="sec" style={{ padding: '10px 0 4px' }}>Spunta la stessa serie su più sorgenti per aggiungerla una volta sola. Vale una voce per sorgente.</p>}

@@ -23,10 +23,10 @@ export type PaginaVista =
   | { tipo: 'capitolo'; serie: SerieTrovata; capitolo: CapitoloTrovato; pagine: PaginaRemota[] }
   | { tipo: 'altro'; /** perché non si può salvare, se la persona potrebbe aspettarselo */ motivo?: string; /** selettore dei riquadri da portare in vista, uno alla volta, per far comparire le pagine che mancano */ scorri?: string }
 /** Lettura di un sito da salvare a mano. Riceve l'HTML già mostrato e non fa richieste. */
-export type Cattura = { /** pagina da cui si parte */ inizio: string; /** domini in cui si può navigare e da cui arrivano le immagini */ domini: string[]; leggi(html: string, indirizzo: string): PaginaVista; /** da un indirizzo della serie al suo riferimento, senza aprire il sito */ riconosci?(indirizzo: string): string | null }
+export type Cattura = { /** pagina da cui si parte */ inizio: string; /** domini in cui si può navigare e da cui arrivano le immagini */ domini: string[]; leggi(html: string, indirizzo: string): PaginaVista; /** da un indirizzo della serie al suo riferimento, senza aprire il sito */ riconosci?(indirizzo: string): string | null; /** le immagini rispondono solo alla pagina aperta: l'estensione le chiede da lì */ nellaPagina?: boolean }
 
 export type Contesto = { rete: Rete; ora(): number; attendi(ms: number): Promise<void> }
-/** `crea` manca nei siti manuali: i capitoli li salva la persona. */
+/** Nei siti manuali i capitoli li salva la persona. Se c'è anche `crea`, serie e uscite si seguono da sole. */
 export type Fonte = { id: Sito; nome: string; modo: 'auto' | 'mano'; /** icona del sito, come `data:image/…` */ logo?: string; crea?(c: Contesto): Sorgente; /** solo nei siti manuali */ cattura?(c: Contesto): Cattura }
 /** `contratto`: versione di questi tipi. Cresce solo quando un'app già consegnata non potrebbe usare il pacchetto. */
 export type Pacchetto = { versione: string; contratto: number; fonti: Fonte[] }

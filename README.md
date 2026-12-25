@@ -83,7 +83,8 @@ Un clic sulla pagina mostra o nasconde i comandi. Il capitolo diventa letto quan
 
 | Modo | Siti |
 |---|---|
-| Automatico | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll |
+| Automatico | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll, Tapas |
+| Ricerca e nuovi capitoli automatici, salvataggio a mano | Webtoon, Tappytoon (solo i primi 40 capitoli in elenco) |
 | Solo a mano | Asura, Hive Toons, KS Scans, StoneScape |
 
 I siti cambiano spesso: una fonte può smettere di funzionare finché non viene aggiornata.

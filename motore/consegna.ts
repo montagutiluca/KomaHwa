@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { ErroreUtente } from '../comune/errore.ts'
 import { ammesso } from '../comune/indirizzo.ts'
 import { numeroPulito } from '../comune/numero.ts'
-import type { DatiCapitolo, Lingua, PaginaSalvata, SerieTrovata, Sito } from '../comune/tipi.ts'
+import type { CapitoloTrovato, DatiCapitolo, Lingua, PaginaSalvata, SerieTrovata, Sito } from '../comune/tipi.ts'
 import type { PaginaVista } from '../fonti/tipi.ts'
 import { registraPagine, type Archivio } from './archivio.ts'
 import { datiSerie, type Coda } from './coda.ts'
@@ -36,12 +36,19 @@ export interface Consegna {
 }
 type Capitolo = Extract<PaginaVista, { tipo: 'capitolo' }>
 type Aperta = { sito: Sito; p: Capitolo; arrivate: Set<number>; ultima: number; chiude?: Promise<Salvato | { mancano: number[] }> }
-const ORA = 3600_000, PAGINE = 200, APERTE = 10
+const ORA = 3600_000, PAGINE = 500, APERTE = 10
 
-export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, ora, cartella, archiviato }: { archiviato(serie: number, lingua: Lingua): void; db: DatabaseSync; archivio: Archivio; libreria: Libreria; coda: Pick<Coda, 'togli'>; fonti: Fonti; copertine: Copertine; ora(): number; cartella: string }): Consegna {
+export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, ora, cartella, archiviato, aggiorna }: { aggiorna(serie: number): Promise<{ nuovi: number[] }>; archiviato(serie: number, lingua: Lingua): void; db: DatabaseSync; archivio: Archivio; libreria: Libreria; coda: Pick<Coda, 'togli'>; fonti: Fonti; copertine: Copertine; ora(): number; cartella: string }): Consegna {
   const aperte = new Map<string, Aperta>(), qui = (id: string, n?: number) => n === undefined ? join(cartella, id) : join(cartella, id, String(n))
   const cattura = (s: Sito) => { const c = fonti.cattura(s); if (!c) throw new ErroreUtente('Questo sito non si salva a mano'); return c }
-  const leggi = (v: Vista): PaginaVista => cattura(v.sito).leggi(v.html, v.indirizzo)
+  /** Il numero di un capitolo già in elenco vale più di quello scritto nella pagina, dove manca il resto dell'elenco. */
+  function leggi(v: Vista): PaginaVista {
+    const p = cattura(v.sito).leggi(v.html, v.indirizzo); if (p.tipo !== 'capitolo') return p
+    const n = db.prepare('SELECT c.numero FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito WHERE k.sito = ? AND k.ref = ? AND l.ref = ? LIMIT 1').get(v.sito, p.capitolo.ref, p.serie.ref)?.numero
+    return n === undefined ? p : { ...p, capitolo: { ...p.capitolo, numero: String(n) } }
+  }
+  /** Se il sito si segue da solo, l'elenco completo viene da lì. */
+  const capitoliDi = async (serie: number, sito: Sito, c: CapitoloTrovato[]) => fonti.sorgenti.has(sito) ? (await aggiorna(serie)).nuovi : libreria.aggiornaCapitoli(serie, sito, c).nuovi
   const mia = (s: SerieTrovata) => db.prepare('SELECT serie FROM collegamento WHERE sito = ? AND ref = ?').get(s.sito, s.ref)?.serie as number | undefined
   /** `serie` se è già collegata, altrimenti quella con lo stesso titolo. */
   const posto = (s: SerieTrovata): { serie?: number; simile?: Simile } => { const id = mia(s); if (id !== undefined) return { serie: id }; const simile = libreria.simile(s); return simile ? { simile } : {} }
@@ -90,12 +97,12 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
       if (p.tipo === 'capitolo') { const gia = s.serie === undefined ? undefined : archiviata(s.serie, v.sito, p.capitolo); return { tipo: 'capitolo', titolo: p.serie.titolo, numero: numeroPulito(p.capitolo.numero), pagine: p.pagine.length, ...(gia && { salvato: gia.capitolo }), ...s } }
       if (s.serie === undefined) return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s }
       libreria.completa(s.serie, p.serie) // chi viene da un'importazione ha solo l'indirizzo
-      return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s, nuovi: libreria.aggiornaCapitoli(s.serie, v.sito, p.capitoli).nuovi.length, ...await conCopertina(s.serie) }
+      return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s, nuovi: (await capitoliDi(s.serie, v.sito, p.capitoli)).length, ...await conCopertina(s.serie) }
     },
     async serie(v) {
       const p = leggi(v)
       if (p.tipo !== 'serie') throw new ErroreUtente('Apri la pagina della serie per aggiungerla')
-      const serie = inLibreria(p.serie); libreria.aggiornaCapitoli(serie, v.sito, p.capitoli)
+      const serie = inLibreria(p.serie); await capitoliDi(serie, v.sito, p.capitoli)
       return { serie, ...await conCopertina(serie) }
     },
     async apri(v) {

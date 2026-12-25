@@ -8,10 +8,12 @@ import type { Cattura, Contesto, Fonte, Pacchetto, Sorgente } from '../fonti/tip
 
 export type { Pacchetto } from '../fonti/tipi.ts'
 export const CONTRATTO = 1
-export type InfoFonte = { id: Sito; nome: string; modo: 'auto' | 'mano'; /** siti che si aprono in una finestra: da dove si parte e dove si può navigare */ inizio?: string; domini?: string[]; logo?: string }
+export type InfoFonte = { id: Sito; nome: string; modo: 'auto' | 'mano'; /** siti che si aprono in una finestra: da dove si parte e dove si può navigare */ inizio?: string; domini?: string[]; logo?: string; /** a mano, ma ricerca e nuovi capitoli sono automatici */ segue?: true; /** l'estensione chiede le immagini dalla pagina aperta */ nellaPagina?: true }
 export interface Fonti {
   /** Sempre lo stesso oggetto: gli aggiornamenti lo cambiano sul posto. */
   sorgenti: Map<Sito, Sorgente>
+  /** Quelle da cui si scaricano i capitoli. Anche questo è sempre lo stesso oggetto. */
+  scaricabili: Map<Sito, Sorgente>
   elenco(): InfoFonte[]
   manuale(sito: Sito): boolean
   cattura(sito: Sito): Cattura | undefined
@@ -36,12 +38,12 @@ export function firmaPacchetto(p: { versione: string; contratto: number; codice:
   return Buffer.from(JSON.stringify({ ...f, firma: sign(null, daFirmare(f), privata).toString('base64') }))
 }
 
-export const sorgentiDi = (p: Pacchetto, c: Contesto) => new Map(p.fonti.flatMap((f) => f.modo === 'auto' && f.crea ? [[f.id, f.crea(c)] as const] : []))
+export const sorgentiDi = (p: Pacchetto, c: Contesto) => new Map(p.fonti.flatMap((f) => f.crea ? [[f.id, f.crea(c)] as const] : []))
 
 const cattureDi = (p: Pacchetto, c: Contesto) => new Map(p.fonti.flatMap((f) => f.modo === 'mano' && f.cattura ? [[f.id, f.cattura(c)] as const] : []))
 
 export function creaFonti(o: { cartella: string; base: Pacchetto; chiave: KeyObject | null; contesto: Contesto; cambiate?(): void }): Fonti {
-  const sorgenti = new Map<Sito, Sorgente>(), catture = new Map<Sito, Cattura>(), percorso = (v: string) => join(o.cartella, v + '.khfonti'), SCELTA = join(o.cartella, 'attivo.json')
+  const sorgenti = new Map<Sito, Sorgente>(), scaricabili = new Map<Sito, Sorgente>(), catture = new Map<Sito, Cattura>(), percorso = (v: string) => join(o.cartella, v + '.khfonti'), SCELTA = join(o.cartella, 'attivo.json')
   let attuale = o.base, scelta: Scelta = { attiva: null, precedente: null }, turno: Promise<unknown> = Promise.resolve()
 
   /** Firma e contratto prima di eseguire qualunque cosa, poi il contenuto. */
@@ -63,9 +65,9 @@ export function creaFonti(o: { cartella: string; base: Pacchetto; chiave: KeyObj
     } catch (e) { throw new ErroreUtente(`Il pacchetto non è valido: ${e instanceof Error ? e.message : e}`) }
   }
   function applica(p: Pacchetto, s: Map<Sito, Sorgente>) {
-    attuale = p; sorgenti.clear(); catture.clear()
+    attuale = p; sorgenti.clear(); scaricabili.clear(); catture.clear()
     for (const [k, v] of cattureDi(p, o.contesto)) catture.set(k, v)
-    for (const [k, v] of s) sorgenti.set(k, v)
+    for (const [k, v] of s) { sorgenti.set(k, v); if (p.fonti.some((f) => f.id === k && f.modo === 'auto')) scaricabili.set(k, v) }
     o.cambiate?.()
   }
   async function scrivi(file: string, b: Uint8Array | string) { const t = file + '.tmp'; await writeFile(t, b); await rename(t, file) }
@@ -76,8 +78,8 @@ export function creaFonti(o: { cartella: string; base: Pacchetto; chiave: KeyObj
   const inFila = <T>(f: () => Promise<T>): Promise<T> => { const p = turno.then(f); turno = p.catch(() => {}); return p }
 
   return {
-    sorgenti,
-    elenco: () => attuale.fonti.map(({ id, nome, modo, logo }) => { const c = catture.get(id); return { id, nome, modo, ...(logo && { logo }), ...(c && { inizio: c.inizio, domini: c.domini }) } }),
+    sorgenti, scaricabili,
+    elenco: () => attuale.fonti.map(({ id, nome, modo, logo }) => { const c = catture.get(id); return { id, nome, modo, ...(logo && { logo }), ...(c && { inizio: c.inizio, domini: c.domini }), ...(c?.nellaPagina && { nellaPagina: true as const }), ...(modo === 'mano' && sorgenti.has(id) && { segue: true as const }) } }),
     cattura: (sito) => catture.get(sito),
     manuale: (sito) => attuale.fonti.some((f) => f.id === sito && f.modo === 'mano'),
     stato: () => ({ versione: attuale.versione, origine: attuale === o.base ? 'app' : 'pacchetto', ...(attuale !== o.base && { precedente: scelta.precedente ?? o.base.versione }) }),

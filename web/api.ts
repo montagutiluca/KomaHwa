@@ -19,7 +19,7 @@ export type StatoDownload = {
   ferma: 'spazio' | 'archivio' | null; pause: { sito: Sito; motivo: string }[]; archivio: boolean; libero: number | null; usato: number
   righe: { copia: number; serie: number; titolo: string; numero: string; sito: Sito; lingua: Lingua; stato: string; errore: string | null; prossimo: number; avanzamento?: { fatte: number; totale: number } }[]
 }
-export type StatoFonti = { versione: string; origine: 'app' | 'pacchetto'; precedente?: string; fonti: { id: Sito; nome: string; modo: 'auto' | 'mano'; inizio?: string; domini?: string[]; logo?: string; pausa?: string }[] }
+export type StatoFonti = { versione: string; origine: 'app' | 'pacchetto'; precedente?: string; fonti: { id: Sito; nome: string; modo: 'auto' | 'mano'; inizio?: string; domini?: string[]; logo?: string; pausa?: string; segue?: true }[] }
 export type StatoAccesso = { attivo: boolean; impostata: boolean; dentro: boolean }
 export type Impostazioni = { scarica: ModoScarica; versione: string; archivio: string }
 

@@ -32,15 +32,15 @@ test('un file che non viene da Kenmei viene rifiutato con una frase chiara', () 
 
 const cap = (numero: string): CapitoloTrovato => ({ ref: numero, numero, indirizzo: 'https://uno.test/c/' + numero })
 async function nuova(t: TestContext) {
-  const giu = new Set<string>(), lette: string[] = []
+  const giu = new Set<string>(), lette: string[] = [], orologio = { avanti: 0 }, trova: Record<string, (q: string) => { ref: string; titolo: string; titoliAlt?: string[] }[]> = {}
   const S = (sito: string, ref: string): SerieTrovata => ({ sito, ref, titolo: 'Sito ' + ref, titoliAlt: ['Alt ' + ref], indirizzo: `https://${sito}.test/${ref}`, copertina: `https://${sito}.test/cop/${ref}` })
   const fonte = (id: string): Fonte => ({ id, nome: id.toUpperCase(), modo: 'auto', crea: () => { const su = () => { if (giu.has(id)) throw new Error('giù') }; return {
-    sito: id, domini: [`${id}.test`], riconosci: (u) => new RegExp(`^https://${id}\\.test/([a-z]+)$`).exec(u)?.[1] ?? null, cerca: async () => [], pagine: async () => [],
+    sito: id, domini: [`${id}.test`], riconosci: (u) => new RegExp(`^https://${id}\\.test/([a-z]+)$`).exec(u)?.[1] ?? null, cerca: async (q) => { su(); return (trova[id]?.(q) ?? []).map((y) => ({ ...S(id, y.ref), titoliAlt: [], ...y })) }, pagine: async () => [],
     serie: async (r) => { su(); lette.push(`${id}/${r}`); return S(id, r) }, capitoli: async () => { su(); return ['1', '2', '3', '4', '5'].map(cap) } } as Sorgente } })
   let k: Awaited<ReturnType<typeof creaMotore>> | undefined; t.after(() => k?.chiudi())
   const c = cartella(t), dati = join(c, 'dati')
-  const crea = () => creaMotore({ ambiente: { dati, archivio: join(c, 'Archivio'), porta: 4778, host: '127.0.0.1', password: false }, rete: reteFinta(() => campione('a.jpg')).rete, chiave: null,
-    base: { versione: '2026.1.1', contratto: 1, fonti: [fonte('uno'), fonte('due'), { id: 'asura', nome: 'Asura', modo: 'mano', cattura: (x) => creaAsura(x.ora) }] } })
+  const crea = () => creaMotore({ ora: () => Date.now() + orologio.avanti, ambiente: { dati, archivio: join(c, 'Archivio'), porta: 4778, host: '127.0.0.1', password: false }, rete: reteFinta(() => campione('a.jpg')).rete, chiave: null,
+    base: { versione: '2026.1.1', contratto: 1, fonti: [fonte('uno'), fonte('due'), { ...fonte('tre'), modo: 'mano', cattura: () => ({ inizio: 'https://tre.test/', domini: ['tre.test'], leggi: () => ({ tipo: 'altro' }) }) }, { id: 'asura', nome: 'Asura', modo: 'mano', cattura: (x) => creaAsura(x.ora) }] } })
   k = await crea()
   const chiedi = async (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const x = await k!.app.inject({ method, url, headers: { host: '127.0.0.1:4778' }, ...(payload && { payload }) }); return { stato: x.statusCode, j: x.json() as any } }
   const guarda = async (testo: string) => (await chiedi('POST', '/api/importa/anteprima', { testo })).j.righe as any[]
@@ -49,7 +49,8 @@ async function nuova(t: TestContext) {
   const finita = async () => { for (let i = 0; i < 400; i++) { if (!(await chiedi('GET', '/api/importa')).j.inCorso) return; await attendi(5) } assert.fail('non finisce') }
   const importa = async (testo: string, x: object = {}) => { const r = await chiedi('POST', '/api/importa', { voci: (await guarda(testo)).map((v) => voce(v, x)), scarica: 'nuovi' }); assert.equal(r.stato, 200, JSON.stringify(r.j)); await finita(); return r.j }
   const elenco = async () => (await chiedi('GET', '/api/serie')).j as any[], scheda = async (titolo: string) => { const s = (await elenco()).find((x) => x.titolo === titolo); assert.ok(s, titolo); return (await chiedi('GET', `/api/serie/${s.id}`)).j }
-  return { giu, lette, dati, chiedi, guarda, voce, importa, finita, elenco, scheda, riavvia: async () => { await k!.chiudi(); k = await crea() } }
+  const cercaTutto = async (righe: object[]) => { assert.equal((await chiedi('POST', '/api/importa/cerca', { righe: righe.map((r: any) => ({ ...r, salta: [...r.salta, 'tre'] })) })).stato, 200); for (let i = 0; i < 400; i++) { const r = (await chiedi('GET', '/api/importa/cerca?da=0')).j; if (!r.inCorso) return r; await attendi(5) } assert.fail('non finisce') }
+  return { orologio, trova, cercaTutto, giu, lette, dati, chiedi, guarda, voce, importa, finita, elenco, scheda, riavvia: async () => { await k!.chiudi(); k = await crea() } }
 }
 const A = 'https://uno.test/a', ASURA = 'https://asurascans.com/comics/paper-tiger'
 
@@ -100,4 +101,44 @@ test('righe non valide rifiutate senza importare le altre', async (t) => {
   const x = await nuova(t), buona = { titolo: 'A', stato: 'lettura', etichette: [] }
   for (const no of [{ ...buona, titolo: '' }, { ...buona, stato: 'boh' }, { ...buona, voto: 7.3 }, { ...buona, letto: 'x' }, { ...buona, altro: 1 }]) assert.equal((await x.chiedi('POST', '/api/importa', { voci: [buona, no], scarica: 'nuovi' })).stato, 400, JSON.stringify(no))
   assert.equal((await x.chiedi('POST', '/api/importa', { voci: [buona], scarica: 'tutto' })).stato, 400); assert.deepEqual(await x.elenco(), [])
+})
+
+// ---- Ricerca su tutte le fonti
+test('ricerca: nome identico proposto, nomi simili a parte, siti già collegati saltati', async (t) => {
+  const x = await nuova(t); x.trova.uno = (q) => q === 'Kite Mail' ? [{ ref: 'a', titolo: 'Kite  mail!' }, { ref: 'b', titolo: 'Kite Mail Returns' }] : []; x.trova.due = (q) => q === 'Kite Mail' ? [{ ref: 'k', titolo: 'Altro', titoliAlt: ['KITE MAIL'] }] : [{ ref: 'z', titolo: 'Zeppelin' }]
+  const r = await x.cercaTutto([{ riga: 1, titolo: 'Kite Mail', salta: [] }, { riga: 2, titolo: 'Senza Sito', salta: ['uno'] }])
+  const di = (riga: number, sito: string) => r.trovate.find((y: any) => y.riga === riga && y.sito === sito)
+  assert.deepEqual([di(1, 'uno').esatte.map((s: any) => s.ref), di(1, 'uno').simili.map((s: any) => s.ref)], [['a'], ['b']]); assert.deepEqual(di(1, 'due').esatte.map((s: any) => s.ref), ['k']); assert.equal(di(1, 'uno').alternativo, undefined); assert.equal(di(1, 'due').alternativo, true)
+  assert.equal(di(2, 'uno'), undefined); assert.deepEqual(di(2, 'due').simili.map((s: any) => s.ref), ['z']); assert.equal(r.totale, 3); assert.equal(r.fatte, 3)
+})
+test('ricerca: fra più voci con lo stesso nome si propone solo quella che ha proprio quel titolo', async (t) => {
+  const x = await nuova(t); x.trova.uno = () => [{ ref: 'b', titolo: 'Kite Mail (Volume)', titoliAlt: ['Kite Mail'] }, { ref: 'a', titolo: 'Kite Mail' }]; x.trova.due = () => ['k', 'z'].map((ref) => ({ ref, titolo: 'Kite Mail' }))
+  const r = await x.cercaTutto([{ riga: 1, titolo: 'Kite Mail', salta: [] }]), di = (s: string) => r.trovate.find((y: any) => y.sito === s); assert.deepEqual([di('uno').esatte.map((s: any) => s.ref), di('uno').simili.map((s: any) => s.ref)], [['a'], ['b']]); assert.equal(di('due').esatte.length, 2)
+})
+test('ricerca: un sito che risponde troppo lentamente si lascia in pace e lo si dice', async (t) => {
+  const x = await nuova(t); let n = 0; x.trova.uno = () => { n++; x.orologio.avanti += 10_000; return [] }
+  const r = await x.cercaTutto([1, 2, 3, 4, 5, 6, 7].map((riga) => ({ riga, titolo: 'Serie ' + riga, salta: ['due'] }))); assert.equal(n, 4); assert.match(r.errori[0].messaggio, /lentamente/); assert.equal(r.fatte, r.totale)
+})
+test('ricerca: un sito che non risponde si salta e lo si dice; una ricerca nuova ferma la vecchia', async (t) => {
+  const x = await nuova(t); x.giu.add('due'); x.trova.uno = () => [{ ref: 'a', titolo: 'Kite Mail' }]
+  const r = await x.cercaTutto([1, 2, 3, 4, 5].map((riga) => ({ riga, titolo: 'Kite Mail', salta: [] }))); assert.deepEqual(r.errori.map((e: any) => e.sito), ['due']); assert.equal(r.trovate.length, 5); assert.equal(r.fatte, r.totale)
+  assert.equal((await x.chiedi('DELETE', '/api/importa/cerca')).stato, 200); assert.deepEqual((await x.chiedi('GET', '/api/importa/cerca?da=0')).j.trovate, [])
+  assert.equal((await x.chiedi('POST', '/api/importa/cerca', { righe: [{ riga: 1, titolo: '', salta: [] }] })).stato, 400)
+})
+test('importare con più fonti: si collegano tutte, una per sito, e una già di un’altra serie si salta', async (t) => {
+  const x = await nuova(t), D = 'https://due.test/k'
+  await x.importa(csv({ t: 'Kite Mail', c: '2.0', u: A }), { altre: [D, 'https://uno.test/b'] }); let s = await x.scheda('Kite Mail')
+  assert.deepEqual(s.collegamenti.map((c: any) => c.sito), ['uno', 'due']); assert.equal((await x.elenco())[0].letto, '2')
+  await x.importa(csv({ t: 'Senza Sito', c: '3.0', sito: 'Lontano', u: 'https://lontano.test/z' }), { altre: ['https://uno.test/b', D] }); s = await x.scheda('Senza Sito')
+  assert.deepEqual(s.collegamenti.map((c: any) => c.sito), ['uno']); assert.equal(s.note, null); assert.equal(s.copertina, 'https://uno.test/cop/b')
+  assert.equal((await x.chiedi('POST', '/api/importa', { voci: [{ titolo: 'x', stato: 'lettura', etichette: [], altre: ['https://boh.test/1'] }], scarica: 'nuovi' })).stato, 400)
+})
+test('reimportando si aggiungono le fonti nuove alla serie che c’è già', async (t) => {
+  const x = await nuova(t), file = csv({ t: 'Kite Mail', c: '2.0', u: A }); await x.importa(file); assert.deepEqual((await x.guarda(file))[0].gia.siti, ['uno'])
+  const r = await x.importa(file, { altre: ['https://due.test/k'] }); assert.equal(r.nuove, 0); assert.equal(r.collegate, 1); assert.equal((await x.elenco()).length, 1); assert.deepEqual((await x.scheda('Kite Mail')).collegamenti.map((c: any) => c.sito), ['uno', 'due'])
+})
+test('sito a mano seguito da solo: i capitoli arrivano, si salvano a mano e non si mettono in coda', async (t) => {
+  const x = await nuova(t); await x.importa(csv({ t: 'Lantern', c: '4.0', u: 'https://tre.test/l' })); const s = await x.scheda('Lantern')
+  assert.equal(s.collegamenti[0].modo, 'mano'); assert.equal(s.capitoli.length, 5); assert.equal(s.capitoli[0].copie[0].stato, 'da salvare a mano'); assert.equal((await x.elenco())[0].daLeggere, 1); assert.equal((await x.chiedi('GET', '/api/coda')).j.righe.length, 0)
+  assert.deepEqual((await x.chiedi('GET', '/api/fonti')).j.fonti.filter((f: any) => f.segue).map((f: any) => f.id), ['tre']); assert.ok((await x.chiedi('GET', '/api/cerca?q=x')).j.trovate)
 })

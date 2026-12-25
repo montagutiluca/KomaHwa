@@ -177,7 +177,7 @@ async function avviaApp() {
     const f = (await chiama<{ fonti: InfoFonte[] }>('GET', '/api/fonti')).fonti.find((x) => x.id === sito)
     if (!f?.inizio || !f.domini) throw new Error('Questo sito non si può aprire dall’app')
     let s = siti.get(f.id)
-    if (!s) { s = creaFinestraSito({ fonte: { id: f.id, nome: f.nome, inizio: f.inizio, domini: f.domini }, origine: origine(), icona: ICONA, fondo: fondo(), sicura: SICURA, chiama, recinta, libreria: apri, chiusa: () => siti.delete(f.id) }); siti.set(f.id, s) }
+    if (!s) { s = creaFinestraSito({ fonte: { id: f.id, nome: f.nome, inizio: f.inizio, domini: f.domini, ...(f.nellaPagina && { nellaPagina: true }) }, origine: origine(), icona: ICONA, fondo: fondo(), sicura: SICURA, chiama, recinta, libreria: apri, chiusa: () => siti.delete(f.id) }); siti.set(f.id, s) }
     s.apri(typeof indirizzo === 'string' ? indirizzo : undefined)
   })
   ipcMain.on('kh:sito', (e, c) => { if (dallApp(e)) [...siti.values()].find((s) => s.barra === e.sender)?.comando(c as ComandoSito | 'stato') })

@@ -85,7 +85,8 @@ Click the page to show or hide the controls. A chapter is marked as read when yo
 
 | Mode | Sites |
 |---|---|
-| Automatic | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll |
+| Automatic | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll, Tapas |
+| Automatic search and new chapters, saved by hand | Webtoon, Tappytoon (only the first 40 chapters are listed) |
 | By hand only | Asura, Hive Toons, KS Scans, StoneScape |
 
 Sites change often: a source may stop working until it is updated.

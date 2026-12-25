@@ -42,20 +42,20 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; ch
 
   let api: Api | undefined, chiuso = false
   const fonti = creaFonti({ cartella: join(dati, 'fonti'), base: o.base ?? base, chiave: o.chiave === undefined ? CHIAVE_FONTI : o.chiave, contesto: { rete, ...tempo }, cambiate: () => coda.fontiCambiate(fonti.manuale) })
-  const { sorgenti } = fonti
+  const { sorgenti, scaricabili } = fonti
   /** Un capitolo in più nell'archivio può cambiare la stima. Se non riesce, il capitolo è comunque salvo. */
   function valuta(serie: number, lingua: Lingua) {
     const cambiata = () => { coda.riscegli(serie, libreria.scelta(serie)); api?.avvisa('serie') }, male = (e: unknown) => { if (!chiuso) console.error('Stima della qualità:', e) }
     try { if (qualita.valuta(serie, lingua)) cambiata() } catch (e) { male(e) }
     qualita.accosta(serie, lingua).then((x) => { if (x && !chiuso) cambiata() }).catch(male)
   }
-  const coda = creaCoda({ db, archivio, rete, sorgenti, ora, cambiata: () => api?.avvisa('coda'), archiviato: valuta })
+  const coda = creaCoda({ db, archivio, rete, sorgenti: scaricabili, ora, cambiata: () => api?.avvisa('coda'), archiviato: valuta })
   const libreria = creaLibreria({ db, ora, manuale: fonti.manuale, presente: (s) => sorgenti.has(s) || fonti.manuale(s), accoda: (c) => coda.aggiungi(c) })
-  const qualita = creaQualita({ db, rete, sorgenti, ora, inPausa: (s) => coda.stato().pause.some((x) => x.sito === s), bloccata: (s, m) => coda.pausa(s, m) })
-  const campioni = creaCampioni({ qualita, rete, sorgenti, cartella: join(dati, 'temporanei'), bloccata: (s, m) => coda.pausa(s, m) })
+  const qualita = creaQualita({ db, rete, sorgenti: scaricabili, ora, inPausa: (s) => coda.stato().pause.some((x) => x.sito === s), bloccata: (s, m) => coda.pausa(s, m) })
+  const campioni = creaCampioni({ qualita, rete, sorgenti: scaricabili, cartella: join(dati, 'temporanei'), bloccata: (s, m) => coda.pausa(s, m) })
   await campioni.svuota(); await fonti.carica()
   const aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
-  const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
+  const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ aggiorna, db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
   await consegna.svuota()
   const lettura = creaLettura({ db, ora }), importazione = creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, copie: join(dati, 'copie'), cambiata: () => api?.avvisa('serie') })
   api = creaApp({

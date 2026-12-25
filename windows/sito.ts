@@ -8,7 +8,7 @@ export type FinestraSito = { barra: WebContents; apri(indirizzo?: string): void;
 type Chiama = <T>(metodo: string, percorso: string, corpo?: unknown) => Promise<T>
 
 /** Un sito da salvare a mano. Sopra la barra di KomaHwa, sotto il sito, che non vede nulla dell'app. */
-export function creaFinestraSito(o: { fonte: { id: string; nome: string; inizio: string; domini: string[] }; origine: string; icona: string; fondo: string; sicura: WebPreferences; chiama: Chiama; recinta(w: BrowserWindow): void; libreria(percorso?: string): void; chiusa(): void }): FinestraSito {
+export function creaFinestraSito(o: { fonte: { id: string; nome: string; inizio: string; domini: string[]; nellaPagina?: boolean }; origine: string; icona: string; fondo: string; sicura: WebPreferences; chiama: Chiama; recinta(w: BrowserWindow): void; libreria(percorso?: string): void; chiusa(): void }): FinestraSito {
   const { fonte } = o, ses = session.fromPartition('persist:sito-' + fonte.id), va = (u: string) => URL.canParse(u) && ammesso(new URL(u), fonte.domini)
   ses.setPermissionRequestHandler((_, __, f) => f(false)); ses.setPermissionCheckHandler(() => false); ses.removeAllListeners('will-download'); ses.on('will-download', (e) => e.preventDefault())
   const w = new BrowserWindow({ width: 1100, height: 860, minWidth: 480, minHeight: 500, title: fonte.nome, icon: o.icona, backgroundColor: o.fondo, webPreferences: o.sicura })
@@ -58,12 +58,18 @@ export function creaFinestraSito(o: { fonte: { id: string; nome: string; inizio:
   s.on('did-start-loading', manda); s.on('did-stop-loading', nuova); s.on('did-navigate-in-page', (_, __, principale) => { if (principale) nuova() })
   s.on('did-fail-load', (_, codice, __, ___, principale) => { if (principale && codice !== -3) nonVa(`${fonte.nome} non risponde. Controlla la connessione e ricarica.`) })
 
+  /** Per i siti che danno le immagini solo alla pagina aperta: le chiede lei. Fra pagina e app viaggia testo. */
+  async function dallaPagina(u: string): Promise<Response> {
+    if (!va(s.getURL())) throw Object.assign(new Error('Hai cambiato pagina.'), { basta: true })
+    const x = await s.executeJavaScriptInIsolatedWorld(999, [{ code: `(async () => { const r = await fetch(${JSON.stringify(u)}, { signal: AbortSignal.timeout(60000) }), b = new Uint8Array(await r.arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return { stato: r.status, testo: btoa(t) } })()` }]) as { stato: number; testo: string }
+    return new Response(Buffer.from(x.testo, 'base64'), { status: x.stato })
+  }
   /** Con la sessione della finestra, come farebbe la pagina. Una alla volta. */
   async function immagine(u: string, segnale: AbortSignal): Promise<Uint8Array> {
     for (let n = 1; ; n++) {
       segnale.throwIfAborted()
       try {
-        const r = await ses.fetch(u, { signal: AbortSignal.any([segnale, AbortSignal.timeout(60_000)]), referrer: fonte.inizio, credentials: 'include' } as RequestInit)
+        const r = fonte.nellaPagina ? await dallaPagina(u) : await ses.fetch(u, { signal: AbortSignal.any([segnale, AbortSignal.timeout(60_000)]), referrer: fonte.inizio, credentials: 'include' } as RequestInit)
         if (r.url && !va(r.url)) throw Object.assign(new Error('Un’immagine arriva da un indirizzo non previsto'), { basta: true })
         if (r.status === 403 || r.status === 429) throw Object.assign(new Error(`${fonte.nome} ha rifiutato un’immagine. Ricarica la pagina, supera l’eventuale verifica e riprova.`), { basta: true })
         if (!r.ok) throw new Error(`Un’immagine non risponde (${r.status})`)

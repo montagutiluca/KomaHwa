@@ -25,13 +25,13 @@ export function creaGenz(rete: Rete): Sorgente {
       esige('GenzToons', ref, SLUG)
       const uid = attributo(primo(await leggi(`${SITO}/${ref}`), /(<div id="chapters-list"[^>]*>)/) ?? '', 'data-series-uid')
       if (!uid || !SLUG.test(uid)) throw cambiato('GenzToons')
-      let righe: string | undefined
-      try { righe = (JSON.parse(await leggi(`${SITO}/?_chapters_html=1&series_uid=${uid}&series_slug=${ref}`)) as { rows_html?: string }).rows_html } catch (e) { throw e instanceof SyntaxError ? cambiato('GenzToons') : e }
+      let righe: string | undefined, quanti: number | undefined
+      try { ({ rows_html: righe, chapter_count: quanti } = JSON.parse(await leggi(`${SITO}/?_chapters_html=1&series_uid=${uid}&series_slug=${ref}`)) as { rows_html?: string; chapter_count?: number }) } catch (e) { throw e instanceof SyntaxError ? cambiato('GenzToons') : e }
       const c = [...(righe ?? '').matchAll(/<a\s[^>]*\sdata-ch-uid=[^>]*>/g)].flatMap(([a]) => {
         const dove = attributo(a, 'data-ch-url')?.slice(1), il = Number(attributo(a, 'data-ch-date')) * 1000
         return dove && SLUG.test(dove) ? [{ ref: dove, ...leggiNumero(attributo(a, 'data-ch-label') ?? dove), ...(il > 0 && { uscitoIl: il }), indirizzo: `${SITO}/${dove}`, accesso: attributo(a, 'data-ch-locked') === '1' ? 'pagamento' as const : 'libero' as const }] : []
       })
-      if (!c.length) throw cambiato('GenzToons')
+      if (!c.length && quanti !== 0) throw cambiato('GenzToons')
       return c
     },
     async pagine(ref) {

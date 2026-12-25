@@ -41,7 +41,7 @@ test('ripetere la consegna non crea doppioni', async (t) => {
   assert.equal((await x.chiedi('POST', '/api/consegna/guarda', x.vista(CAP('7')))).j.salvato, f.capitolo); const h = await x.apri(CAP('7')); assert.equal(h.stato, 400); assert.match(h.j.errore, /già nell’archivio/)
 })
 test('troppe pagine, domini estranei e siti sconosciuti rifiutati; una consegna ferma da un’ora sparisce', async (t) => {
-  const x = await nuova(t); assert.equal((await x.apri(CAP('7', 201))).stato, 400)
+  const x = await nuova(t); assert.equal((await x.apri(CAP('7', 501))).stato, 400)
   const m = CAP('7'); assert.ok(m.tipo === 'capitolo'); m.pagine[1] = { url: 'https://altrove.test/1' }; assert.equal((await x.apri(m)).stato, 400)
   assert.equal((await x.chiedi('POST', '/api/consegna', { ...x.vista(CAP('7')), sito: 'boh' })).stato, 400); assert.equal((await x.apri({ tipo: 'altro', motivo: 'A pagamento.' })).j.errore, 'A pagamento.')
   const { id } = (await x.apri(CAP('7'))).j; x.m.ora += 3601_000; assert.equal((await x.chiedi('PUT', `/api/consegna/${id}/0`, x.img(0))).stato, 400); assert.deepEqual(readdirSync(join(x.dati, 'consegne')), [])
@@ -87,4 +87,8 @@ test('un capitolo salvato a mano viene misurato subito, anche se è l’unico', 
   const x = await nuova(t), { id } = (await x.apri(CAP('7'))).j; await x.manda(id, 3); const { serie } = (await x.chiedi('POST', `/api/consegna/${id}/fine`)).j, d = (await x.chiedi('GET', `/api/serie/${serie}`)).j
   assert.equal(d.automatica, 'comoda'); assert.deepEqual(d.qualita.map((q: any) => [q.sito, q.capitolo, q.punteggio, q.larghezza]), [['mano', '7', 100, 800]])
   assert.equal((await x.chiedi('PUT', `/api/serie/${serie}/sorgente`, { sito: null, automatica: 'qualita' })).stato, 200); assert.equal((await x.chiedi('GET', `/api/serie/${serie}`)).j.automatica, 'qualita'); assert.equal((await x.chiedi('PUT', `/api/serie/${serie}/sorgente`, { sito: null, automatica: 'boh' })).stato, 400)
+})
+test('il numero di un capitolo già noto vale più di quello letto nella pagina', async (t) => {
+  const x = await nuova(t), s = (await x.chiedi('POST', '/api/consegna/serie', x.vista({ tipo: 'serie', serie: SERIE, capitoli: [{ ...C('12'), ref: 'r' }] }))).j.serie, p = CAP('1'); assert.ok(p.tipo === 'capitolo'); p.capitolo.ref = 'r'
+  const g = (await x.chiedi('POST', '/api/consegna/guarda', x.vista(p))).j; assert.equal(g.serie, s); assert.equal(g.numero, '12')
 })

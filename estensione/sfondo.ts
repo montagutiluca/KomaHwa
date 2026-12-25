@@ -8,7 +8,7 @@ const file = creaFile(), ferma = new Map<number, AbortController>()
 const pronta = (async () => creaCoda((await chrome.storage.local.get('coda')).coda ?? [], (coda: Voce[]) => { void chrome.storage.local.set({ coda }) }))()
 // Il browser ferma l'estensione dopo 30 secondi senza eventi: un'immagine lenta può metterci di più.
 setInterval(() => { if (ferma.size) void chrome.runtime.getPlatformInfo() }, 20_000)
-const attrezzi = (nas: Nas, o: Pick<Attrezzi, 'passo' | 'inFila' | 'noto' | 'segnale'> = {}): Attrezzi => ({
+const attrezzi = (nas: Nas, o: Pick<Attrezzi, 'passo' | 'inFila' | 'noto' | 'segnale' | 'daPagina'> = {}): Attrezzi => ({
   nas, attendi, file, rete: (u, x) => fetch(u, x), ...o,
   memoria: { leggi: async (k) => (await chrome.storage.session.get(k))[k], scrivi: (k, v) => v === undefined ? chrome.storage.session.remove(k) : chrome.storage.session.set({ [k]: v }) },
 })
@@ -21,6 +21,13 @@ async function mostraRiquadro(s: string, i: number) {
   e?.scrollIntoView({ block: 'start', behavior: 'instant' })
   for (let n = 0; n < 50; n++) { await new Promise((r) => setTimeout(r, 400)); if (visibile()) return 'ok'; if (document.hidden) return 'nascosta' } // in una scheda nascosta le immagini non compaiono
   return 'no'
+}
+/** I byte passano come testo: fra pagina ed estensione viaggia solo JSON. */
+async function prendi(u: string, origine: string) {
+  if (location.origin !== origine) throw new Error('altra pagina')
+  const r = await fetch(u, { signal: AbortSignal.timeout(60_000) }), b = new Uint8Array(await r.arrayBuffer()); let t = ''
+  for (let i = 0; i < b.length; i += 32_768) t += String.fromCharCode(...b.subarray(i, i + 32_768))
+  return { stato: r.status, testo: btoa(t) }
 }
 function avviso(testo: string, male: boolean, resta: boolean) {
   document.getElementById('komahwa-avviso')?.remove()
@@ -40,7 +47,7 @@ chrome.action.onClicked.addListener(async (tab: { id: number; url?: string; titl
   const dentro = async <A extends unknown[], T>(func: (...a: A) => T, ...args: A) => (await chrome.scripting.executeScript({ target: { tabId: tab.id }, func, args }))[0].result as Awaited<T>
   const segno = (text: string) => chrome.action.setBadgeText({ tabId: tab.id, text }).catch(() => {}), dillo = (t: string, male = false, resta = false) => dentro(avviso, t, male, resta).then(() => true, () => false)
   void chrome.action.setBadgeText({ text: '' }); void chrome.action.setTitle({ title: NOME })
-  let voce = 0; const alt = new AbortController(), ora = (x: Partial<Voce>) => { if (voce) coda.cambia(voce, x) }
+  let voce = 0, resta = false; const alt = new AbortController(), ora = (x: Partial<Voce>) => { if (voce) coda.cambia(voce, x) }
   try {
     await segno('…')
     const p = {
@@ -61,9 +68,10 @@ chrome.action.onClicked.addListener(async (tab: { id: number; url?: string; titl
     p.indirizzo = await dentro(() => location.href)
     const t = await clic(p, attrezzi(nas, {
       segnale: alt.signal,
-      noto({ sito, ...x }) { if (sito) { voce = coda.aggiungi({ indirizzo: p.indirizzo, titolo: tab.title || p.indirizzo, sito, scheda: tab.id }); ferma.set(voce, alt) } else ora({ ...x, stato: 'legge', fatte: 0, totale: 0 }) },
-      passo({ fatte, totale }) { ora({ stato: 'salva', fatte, totale }); void segno(`${fatte}/${totale}`); if (!fatte) void dillo('salvo il capitolo. Puoi chiudere la scheda, ma non il browser.') },
-      inFila(n) { ora({ stato: 'fila' }); void segno('fila'); void dillo(`in fila, ${n === 1 ? 'c’è un capitolo' : `ci sono ${n} capitoli`} di questo sito prima. Puoi chiudere la scheda, ma non il browser.`) },
+      async daPagina(u) { const { stato, testo } = await dentro(prendi, u, new URL(p.indirizzo).origin); return { stato, byte: Uint8Array.from(atob(testo), (c) => c.charCodeAt(0)) } },
+      noto({ sito, resta: r, ...x }) { resta ||= !!r; if (sito) { voce = coda.aggiungi({ indirizzo: p.indirizzo, titolo: tab.title || p.indirizzo, sito, scheda: tab.id }); ferma.set(voce, alt) } else ora({ ...x, stato: 'legge', fatte: 0, totale: 0 }) },
+      passo({ fatte, totale }) { ora({ stato: 'salva', fatte, totale }); void segno(`${fatte}/${totale}`); if (!fatte) void dillo(resta ? 'salvo il capitolo. Lascia aperta questa scheda fino alla fine.' : 'salvo il capitolo. Puoi chiudere la scheda, ma non il browser.') },
+      inFila(n) { ora({ stato: 'fila' }); void segno('fila'); void dillo(`in fila, ${n === 1 ? 'c’è un capitolo' : `ci sono ${n} capitoli`} di questo sito prima. ${resta ? 'Lascia aperta questa scheda fino alla fine.' : 'Puoi chiudere la scheda, ma non il browser.'}`) },
     }))
     ora({ stato: 'fatto', testo: t }); await segno('OK'); await dillo(t)
   } catch (e) {

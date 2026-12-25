@@ -92,6 +92,7 @@ test('GenzToons: serie, ricerca, capitoli e pagine', async () => {
   assert.equal(f.riconosci(`${G}/${S}`), S); assert.equal(f.riconosci(`${G}/${S}-chapter-1`), S); assert.equal(f.riconosci(`${G}/recently-updated`), null); const s = await f.serie(S); assert.equal(s.titolo, 'Even the Moon Keeper Takes the Night Bus'); assert.ok(s.copertina!.startsWith('https://wsrv.nl/'))
   assert.deepEqual((await f.cerca('keeper')).map((x) => x.ref), [S]); const c = await f.capitoli(S); assert.deepEqual(c.map((x) => [x.numero, x.accesso]), [['114', 'pagamento'], ['113', 'pagamento'], ['2', 'libero'], ['1', 'libero']]); assert.equal(c[3]!.uscitoIl, 1742641817000)
   const p = await f.pagine(`${S}-chapter-1`); assert.equal(p.length, 3); assert.equal(p[0]!.url, 'https://cdn.meowing.org/uploads/kYKvw4v2MrF')
+  const senza = creaGenz(reteFinta((u) => u.includes('_chapters_html') ? new TextEncoder().encode('{"success":true,"chapter_count":0,"rows_html":""}') : campione('genz-serie.html')).rete); assert.deepEqual(await senza.capitoli(S), []) // il sito dichiara che non ce ne sono
   await assert.rejects(creaGenz(reteFinta(() => new TextEncoder().encode('<script>window.__READER_LOCKED__ = true</script>')).rete).pagine(`${S}-chapter-114`), errore('formato', /pagamento/))
 })
 

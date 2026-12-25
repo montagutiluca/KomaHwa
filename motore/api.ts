@@ -20,7 +20,7 @@ import type { Copertine } from './copertine.ts'
 import type { Fonti } from './fonti.ts'
 import type { Doppie } from './copie-doppie.ts'
 import { AUTOMATICHE, type Automatica } from '../comune/scelta-fonte.ts'
-import type { Importazione, Voce } from './importa.ts'
+import type { DaCercare, Importazione, Voce } from './importa.ts'
 import type { Lettura } from './lettura.ts'
 import { chiaveTitolo, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
 import type { Qualita } from './qualita.ts'
@@ -208,9 +208,12 @@ export function creaApp(p: Parti): Api {
   app.post<{ Params: { id: number }; Body: { tieni: number[] } }>('/api/serie/:id/doppie', { schema: { ...conId, body: oggetto({ tieni: ids }) } }, async (r) => { serieO404(r.params.id); const x = await p.doppie.tieni(r.params.id, r.body.tieni); if (x.tolte) avvisa('serie'); return x })
 
   // ---- Importazione da Kenmei: prima si guarda, poi si salva
-  const voce = oggetto({ titolo: testo, stato, voto, letto: { type: 'string', pattern: '^\\d{1,6}(\\.\\d{1,4})?$' }, lettoIl: { type: 'integer', minimum: 0 }, note: { type: 'string', maxLength: 4000 }, etichette, sito: { type: 'string', maxLength: 100 }, indirizzo: { type: 'string', pattern: '^https?://', maxLength: 500 }, aParte: { type: 'boolean' } }, ['titolo', 'stato', 'etichette'])
+  const voce = oggetto({ titolo: testo, stato, voto, letto: { type: 'string', pattern: '^\\d{1,6}(\\.\\d{1,4})?$' }, lettoIl: { type: 'integer', minimum: 0 }, note: { type: 'string', maxLength: 4000 }, etichette, sito: { type: 'string', maxLength: 100 }, indirizzo: { type: 'string', pattern: '^https?://', maxLength: 500 }, aParte: { type: 'boolean' }, altre: { type: 'array', items: { type: 'string', pattern: '^https://', maxLength: 500 }, maxItems: 30, uniqueItems: true } }, ['titolo', 'stato', 'etichette'])
   app.post<{ Body: { testo: string } }>('/api/importa/anteprima', { bodyLimit: 8 * 1024 ** 2, schema: { body: oggetto({ testo: { type: 'string' } }) } }, async (r) => ({ righe: p.importazione.anteprima(r.body.testo) }))
   app.post<{ Body: { voci: Voce[]; scarica: 'nuovi' | 'avvisa' } }>('/api/importa', { bodyLimit: 8 * 1024 ** 2, schema: { body: oggetto({ voci: { type: 'array', items: voce, minItems: 1, maxItems: 10_000 }, scarica: { enum: ['nuovi', 'avvisa'] } }) } }, async (r) => p.importazione.importa(r.body.voci, r.body.scarica))
+  app.post<{ Body: { righe: DaCercare[] } }>('/api/importa/cerca', { bodyLimit: 8 * 1024 ** 2, schema: { body: oggetto({ righe: { type: 'array', maxItems: 10_000, items: oggetto({ riga: { type: 'integer', minimum: 1 }, titolo: testo, salta: { type: 'array', items: sito, maxItems: 100 } }) } }) } }, async (r) => { p.importazione.cerca(r.body.righe); return {} })
+  app.get<{ Querystring: { da: number } }>('/api/importa/cerca', { schema: { querystring: oggetto({ da: { type: 'integer', minimum: 0 } }) } }, async (r) => { const s = p.importazione.ricerca(r.query.da); for (const t of s.trovate) conPresenza([...t.esatte, ...t.simili]); return s })
+  app.delete('/api/importa/cerca', async () => { p.importazione.cerca([]); return {} })
   app.get('/api/importa', async () => p.importazione.stato())
 
   // ---- Sorgenti, lingue e qualità di una serie
@@ -324,7 +327,7 @@ export function creaApp(p: Parti): Api {
 
   // ---- Capitoli salvati a mano: arrivano dalla finestra dell'app
   const { consegna } = p, vista = { bodyLimit: 8 * 1024 ** 2, schema: { body: oggetto({ sito, indirizzo: { ...testo, maxLength: 2000 }, html: { type: 'string', maxLength: 8 * 1024 ** 2 } }) } }, byte = (b: unknown) => { if (!Buffer.isBuffer(b)) throw new ErroreUtente('Manca l’immagine'); return b }
-  app.get('/api/consegna/stato', async () => ({ versione: p.versione, fonti: fonti.elenco().filter((f) => f.modo === 'mano' && f.domini).map((f) => ({ id: f.id, nome: f.nome, domini: f.domini })) }))
+  app.get('/api/consegna/stato', async () => ({ versione: p.versione, fonti: fonti.elenco().filter((f) => f.modo === 'mano' && f.domini).map((f) => ({ id: f.id, nome: f.nome, domini: f.domini, ...(f.nellaPagina && { nellaPagina: true }) })) }))
   app.post<{ Body: Vista }>('/api/consegna/guarda', vista, async (r) => { const x = await consegna.guarda(r.body); if (x.tipo === 'serie' && x.serie !== undefined) { avvisa('serie'); if (x.nuovi) avvisa('novita') } return x })
   app.post<{ Body: Vista }>('/api/consegna/serie', vista, async (r) => { const x = await consegna.serie(r.body); avvisa('serie'); return x })
   app.post<{ Body: Vista }>('/api/consegna', vista, async (r) => consegna.apri(r.body))

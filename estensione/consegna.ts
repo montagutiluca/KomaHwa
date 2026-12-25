@@ -8,16 +8,18 @@ export type Attrezzi = {
   nas: Nas; rete(u: string, o?: RequestInit): Promise<Response>; attendi(ms: number): Promise<void>
   /** Resta anche se il browser ferma l'estensione: serve a riprendere. */
   memoria: { leggi(k: string): Promise<unknown>; scrivi(k: string, v: unknown): Promise<void> }
+  /** Fa chiedere l'immagine alla scheda aperta, per i siti che rispondono solo a lei. */
+  daPagina?(u: string): Promise<{ stato: number; byte: Uint8Array }>
   passo?(p: { fatte: number; totale: number }): void
   file: File
   /** Quanti capitoli dello stesso sito ci sono prima di questo. */
   inFila?(davanti: number): void
   /** Quello che si sa del capitolo, appena si sa. */
-  noto?(x: { sito?: string; titolo?: string; numero?: string }): void
+  noto?(x: { /** la scheda serve fino alla fine */ resta?: boolean; sito?: string; titolo?: string; numero?: string }): void
   /** Annulla: subito se è in fila, altrimenti prima della prossima pagina. */
   segnale?: AbortSignal
 }
-type Fonte = { id: string; nome: string; domini: string[] }
+type Fonte = { id: string; nome: string; domini: string[]; nellaPagina?: boolean }
 type Lavoro = { id: string; pagine: string[] }
 type Corpo = NonNullable<RequestInit['body']>
 const PAUSA = 1000, MASSIMO = 50 * 1024 ** 2
@@ -68,6 +70,13 @@ async function immagine(a: Attrezzi, f: Fonte, u: string): Promise<Uint8Array> {
   for (let n = 1; ; n++) try {
     fermo(a)
     if (!URL.canParse(u) || !ammesso(new URL(u), f.domini)) throw new Definitivo('Un’immagine arriva da un indirizzo non previsto')
+    if (f.nellaPagina && a.daPagina) {
+      const r = await a.daPagina(u).catch(() => { throw new Definitivo(`Le immagini di ${f.nome} si leggono dalla pagina aperta: lascia la scheda sul capitolo fino alla fine e riprova.`) })
+      if (r.stato === 403 || r.stato === 429) throw new Rifiuto(`${f.nome} ha rifiutato un’immagine. Ricarica la pagina, supera l’eventuale verifica e riprova.`)
+      if (r.stato < 200 || r.stato > 299) throw new Error(`Un’immagine non risponde (${r.stato})`)
+      if (r.byte.length > MASSIMO) throw new Definitivo('Un’immagine è troppo grande')
+      return r.byte
+    }
     const r = await rete(u, { credentials: 'include', signal: AbortSignal.timeout(60_000) })
     if (r.url && !ammesso(new URL(r.url), f.domini)) throw new Definitivo('Un’immagine arriva da un indirizzo non previsto')
     if (r.status === 403 || r.status === 429) throw new Rifiuto(`${f.nome} ha rifiutato un’immagine. Ricarica la pagina, supera l’eventuale verifica e riprova.`)
@@ -87,7 +96,7 @@ export async function clic(p: Pagina, a: Attrezzi): Promise<string> {
 async function salva(p: Pagina, a: Attrezzi, k: string): Promise<string> {
   const { fonti } = await sicuro<{ fonti: Fonte[] }>(a, 'GET', '/api/consegna/stato'), f = fonti.find((x) => URL.canParse(p.indirizzo) && ammesso(new URL(p.indirizzo), x.domini))
   if (!f) throw new Error('Questo sito non si salva con l’estensione.')
-  a.noto?.({ sito: f.nome })
+  a.noto?.({ sito: f.nome, ...(f.nellaPagina && { resta: true }) })
   // La pagina si legge solo qui, prima della fila: poi la scheda può cambiare o chiudersi.
   let vista = { sito: f.id, indirizzo: p.indirizzo, html: '' }
   const guarda = async () => { vista = { ...vista, html: await p.html() }; return sicuro<Guardata>(a, 'POST', '/api/consegna/guarda', vista) }
