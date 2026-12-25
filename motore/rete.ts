@@ -4,7 +4,7 @@ import type { Sito } from '../comune/tipi.ts'
 
 export { ErroreSorgente }
 
-export type Limiti = { domini: string[]; massimo?: number; /** fila a parte e più svelta: solo per le copertine degli elenchi */ miniatura?: boolean; /** `POST` senza corpo, per gli elenchi che lo richiedono */ metodo?: 'GET' | 'POST' }
+export type Limiti = { domini: string[]; massimo?: number; /** fila a parte e più svelta: solo per le copertine degli elenchi */ miniatura?: boolean; /** passa davanti a chi aspetta sullo stesso sito: per le copertine, che la persona sta guardando */ prima?: boolean; /** `POST` senza corpo, per gli elenchi che lo richiedono */ metodo?: 'GET' | 'POST' }
 export type Risposta = { corpo: Uint8Array; tipo: string; daCache: boolean }
 export interface Rete {
   chiedi(sito: Sito, url: string, o: Limiti): Promise<Risposta>
@@ -15,7 +15,7 @@ export interface Rete {
 const PAUSA = 1000, MASSIMO = 50 * 1024 * 1024, PAUSA_MINIATURE = 250, SCADENZA = 60_000, SALTI = 5
 
 export function creaRete(o: { fetch: typeof fetch; attendi(ms: number): Promise<void>; ora(): number; versione: string }): Rete {
-  const file = new Map<Sito, Promise<unknown>>(), ultima = new Map<Sito, number>()
+  const file = new Map<Sito, { prima: boolean; via(): Promise<void> }[]>(), ultima = new Map<Sito, number>()
   const agente = { 'user-agent': `KomaHwa/${o.versione}` }
 
   async function unaRichiesta(sito: string, url: URL, pausa: number, method: string): Promise<Response> {
@@ -46,12 +46,22 @@ export function creaRete(o: { fetch: typeof fetch; attendi(ms: number): Promise<
     throw new ErroreSorgente('formato', 'Troppi reindirizzamenti')
   }
 
+  /** Una richiesta alla volta per sito. La fila esiste solo finché c'è qualcosa da fare. */
+  async function scorri(sito: string) {
+    const fila = file.get(sito)!
+    for (let x; (x = fila.shift());) await x.via()
+    file.delete(sito)
+  }
+
   return {
     chiedi(di, url, l) {
       const sito = l.miniatura ? di + '/miniature' : di
-      const p = (file.get(sito) ?? Promise.resolve()).then(() => esegui(sito, url, l))
-      file.set(sito, p.catch(() => {}))
-      return p
+      return new Promise((ok, no) => {
+        const x = { prima: !!l.prima, via: () => esegui(sito, url, l).then(ok, no) }, fila = file.get(sito)
+        if (!fila) { file.set(sito, [x]); void scorri(sito); return }
+        const posto = x.prima ? fila.findIndex((y) => !y.prima) : -1
+        fila.splice(posto < 0 ? fila.length : posto, 0, x)
+      })
     },
     async invia(url, json, domini) {
       const u = indirizzo(url)

@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { creaRete, ErroreSorgente } from '../motore/rete.ts'
+import type { Sorgente } from '../fonti/tipi.ts'
+import { creaCopertine } from '../motore/copertine.ts'
+import { apriDb } from '../motore/db.ts'
+import { creaRete, ErroreSorgente, type Limiti, type Rete } from '../motore/rete.ts'
+import { campione, cartella } from './aiuti.ts'
 
 // Orologio finto: attendi() fa avanzare il tempo senza aspettare davvero.
 function banco(risposte: (url: string, n: number) => Response | Promise<Response>) {
@@ -101,4 +105,17 @@ test('le miniature hanno una fila a parte e una pausa più breve, senza rallenta
 test('POST senza corpo per gli elenchi che lo richiedono, con le stesse pause', async () => {
   const { rete, chiamate } = banco(() => new Response('ok')); await rete.chiedi('gdscans', 'https://a.test/x', { ...D, metodo: 'POST' }); await rete.chiedi('gdscans', 'https://a.test/y', D)
   assert.deepEqual(chiamate.map((c) => c.metodo), ['POST', 'GET']); assert.ok(chiamate[1]!.il >= 1000)
+})
+
+test('le copertine passano davanti a chi aspetta sullo stesso sito, fra loro in ordine e sempre con la pausa', async () => {
+  const { rete, chiamate } = banco((_, n) => { if (n === 2) throw new TypeError('fetch failed'); return new Response('ok') }), chiedi = (n: string, prima = false) => rete.chiedi('flame', `https://a.test/${n}`, { ...D, prima }).catch(() => {})
+  await Promise.all([chiedi('cap1'), chiedi('cap2'), chiedi('cap3'), chiedi('cop1', true), chiedi('cop2', true)])
+  assert.deepEqual(chiamate.map((c) => c.url.slice(15)), ['cap1', 'cop1', 'cop2', 'cap2', 'cap3'])
+  for (let i = 1; i < 5; i++) assert.ok(chiamate[i]!.il - chiamate[i - 1]!.il >= 1000)
+})
+test('la copertina di una serie si chiede con la precedenza', async (t) => {
+  const db = apriDb(':memory:'), viste: Limiti[] = []; t.after(() => db.close()); db.exec("INSERT INTO serie (id, titolo, copertina) VALUES (1, 'Prova', 'https://a.test/cop')")
+  const rete: Rete = { chiedi: async (_, __, l) => { viste.push(l); return { corpo: campione('a.jpg'), tipo: '', daCache: false } }, invia: async () => {} }
+  assert.ok(await creaCopertine({ db, rete, ora: Date.now, cartella: cartella(t), sorgenti: new Map([['a', { sito: 'a', domini: ['a.test'] } as unknown as Sorgente]]) }).leggi(1))
+  assert.deepEqual(viste.map((l) => l.prima), [true])
 })

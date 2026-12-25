@@ -24,7 +24,7 @@ export function creaCopertine({ db, rete, sorgenti, cartella, ora }: { db: Datab
     const s = di(url)
     if (!s) return null
     try {
-      const { corpo } = await rete.chiedi(s.sito, url, { domini: s.domini, massimo: MASSIMO })
+      const { corpo } = await rete.chiedi(s.sito, url, { domini: s.domini, massimo: MASSIMO, prima: true })
       if (!misura(corpo)) throw new Error('non è un’immagine')
       await conserva(file, corpo)
       return corpo
