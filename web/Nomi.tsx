@@ -13,8 +13,8 @@ export const IconeFonti = ({ siti, fonti }: { siti: Sito[]; fonti: Fonti }) => <
 
 /** La "i" accanto al titolo: apre l'elenco dei nomi. */
 export function BottoneNomi({ s }: { s: { id: number; titolo: string; titoliAlt: string[] } }) {
-  const [aperto, setAperto] = useState(false), bottone = useRef<HTMLButtonElement>(null)
-  return s.titoliAlt.length === 0 ? null : <><button ref={bottone} className="info-n" aria-haspopup="dialog" aria-label={`Tutti i nomi di ${s.titolo}`} title="Tutti i nomi" onClick={() => setAperto(true)}><Ic n="info" /></button>{aperto && createPortal(<Nomi s={s} chiudi={() => { setAperto(false); setTimeout(() => bottone.current?.focus()) }} />, document.body)}</>
+  const [aperto, setAperto] = useState(false)
+  return s.titoliAlt.length === 0 ? null : <><button className="info-n" aria-haspopup="dialog" aria-label={`Tutti i nomi di ${s.titolo}`} title="Tutti i nomi" onClick={() => setAperto(true)}><Ic n="info" /></button>{aperto && createPortal(<Nomi s={s} chiudi={() => setAperto(false)} />, document.body)}</>
 }
 
 function Nomi({ s, chiudi }: { s: { id: number; titolo: string }; chiudi(): void }) {

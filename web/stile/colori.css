@@ -1,6 +1,6 @@
 /* Unico file con i colori di KomaHwa. */
 :root, [data-tema="chiaro"] {
-  color-scheme: light;
+  color-scheme: light; --lente: rgb(0 0 0 / .45); --lente-viva: rgb(0 0 0 / .72); --su-lente: #FFFFFF; /* sopra le copertine, uguale nei due temi */
   --fondo: #F5F5F3; --scheda: #FFFFFF; --tenue: #EBEBE8; --bordo: #DEDEDA; --controllo: #85858A;
   --testo: #1F2023; --testo-2: #5C5E64; --accento: #4F6380; --su-accento: #FFFFFF; --accento-tenue: #E3E8EF;
   --ok: #3F6B55; --ok-tenue: #E1EBE5; --avviso: #7A5A24; --avviso-tenue: #F1E9DA; --errore: #96484A; --errore-tenue: #F4E4E4;

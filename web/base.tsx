@@ -61,7 +61,7 @@ export function ApriSito({ sito, href, ...p }: ComponentProps<'a'> & { sito: str
 
 export function Finestra({ titolo, chiudi, children, className }: { titolo: string; chiudi(): void; children: ReactNode; className?: string }) {
   const d = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const x = d.current!; x.showModal(); x.querySelector<HTMLElement>('[data-fuoco], .scelte input:checked')?.focus(); return () => x.close() }, [])
+  useEffect(() => { const x = d.current!, prima = document.activeElement; x.showModal(); x.querySelector<HTMLElement>('[data-fuoco], .scelte input:checked')?.focus(); return () => { x.close(); setTimeout(() => { if (prima instanceof HTMLElement && document.activeElement === document.body) prima.focus() }) } }, []) // chiusa la finestra si torna al pulsante che l'ha aperta
   return <dialog ref={d} className={className} aria-label={titolo} onCancel={(e) => { e.preventDefault(); chiudi() }} onClick={(e) => { if (e.target === d.current) { const r = d.current.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) chiudi() } }}>
     <div className="fila"><h2>{titolo}</h2><button className="b solo spinge" onClick={chiudi} aria-label="Chiudi"><Ic n="chiudi" /></button></div>{children}</dialog>
 }

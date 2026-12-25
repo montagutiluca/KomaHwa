@@ -16,3 +16,9 @@ export const gruppiPagine = (numeri: string[], perPagina: number, salto: number)
 const TAG: Record<string, string> = { action: 'Azione', adventure: 'Avventura', comedy: 'Commedia', drama: 'Drammatico', fantasy: 'Fantasy', 'full color': 'A colori', historical: 'Storico', horror: 'Horror', 'long strip': 'Formato verticale', magic: 'Magia', 'martial arts': 'Arti marziali', military: 'Militare', monsters: 'Mostri', murim: 'Murim', music: 'Musica', mystery: 'Mistero', philosophical: 'Filosofico', police: 'Polizia', psychological: 'Psicologico', reincarnation: 'Reincarnazione', regression: 'Regressione', revenge: 'Vendetta', romance: 'Sentimentale', 'school life': 'Vita scolastica', 'sci-fi': 'Fantascienza', 'slice of life': 'Vita quotidiana', sports: 'Sport', supernatural: 'Soprannaturale', survival: 'Sopravvivenza', thriller: 'Thriller', 'time travel': 'Viaggi nel tempo', tragedy: 'Tragedia', 'video games': 'Videogiochi', 'award winning': 'Premiato', adaptation: 'Adattamento', animals: 'Animali', cooking: 'Cucina', demons: 'Demoni', ghosts: 'Fantasmi', medical: 'Medico', superhero: 'Supereroi', villainess: 'Cattiva protagonista' }
 /** I generi più comuni in italiano; gli altri restano come li scrive il sito. */
 export const nomeTag = (t: string) => TAG[t.toLowerCase()] ?? t
+
+/** Il sito con la copertina più grande, se batte tutte le altre. */
+export function piuDefinita(c: { sito: string; larghezza: number; altezza: number }[]): string | undefined {
+  const [a, b] = c.map((x) => ({ sito: x.sito, punti: x.larghezza * x.altezza })).sort((x, y) => y.punti - x.punti)
+  return a && b && a.punti > b.punti ? a.sito : undefined
+}

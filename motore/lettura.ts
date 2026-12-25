@@ -8,7 +8,7 @@ import { transazione } from './db.ts'
 
 export interface Lettura {
   /** `visto`: il punto più basso arrivato sullo schermo; con quello si decide se il capitolo è letto. */
-  salva(p: Posizione & { visto?: Punto }): { letto: boolean }
+  salva(p: Posizione & { visto?: Punto }): { letto: boolean; /** la serie è appena passata da "Da leggere" a "In lettura" */ iniziata?: true }
   riprendi(serie: number): Posizione | null
   /** La copia archiviata da leggere, nelle lingue scelte se c'è. */
   copiaDi(capitolo: number): number | undefined
@@ -17,7 +17,7 @@ export interface Lettura {
   /** Restituisce i capitoli che hanno davvero cambiato stato, per l'annullamento. */
   segna(capitoli: number[], letto: boolean): number[]
 }
-const LETTO = 0.95
+const LETTO = 0.95, INIZIATA = 0.5
 
 export function creaLettura({ db, ora }: { db: DatabaseSync; ora(): number }): Lettura {
   // La striscia come si vede, larga 1: così copie di misure diverse si confrontano e le parti nascoste non contano.
@@ -50,13 +50,15 @@ export function creaLettura({ db, ora }: { db: DatabaseSync; ora(): number }): L
       if (p) { const q = punto(a, avanzato(da, p)); db.prepare('UPDATE posizione SET copia = ?, pagina = ?, frazione = ? WHERE capitolo = ?').run(a, q.pagina, q.frazione, capitolo) }
     },
     salva(p) {
-      const k = db.prepare("SELECT c.lettoIl FROM copia k JOIN capitolo c ON c.id = k.capitolo WHERE k.id = ? AND c.id = ?").get(p.copia, p.capitolo)
+      const k = db.prepare("SELECT c.lettoIl, c.serie, s.stato FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN serie s ON s.id = c.serie WHERE k.id = ? AND c.id = ?").get(p.copia, p.capitolo)
       if (!k) throw new ErroreUtente('Il capitolo non esiste più')
       db.prepare(`INSERT INTO posizione (capitolo, copia, pagina, frazione, quando) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (capitolo) DO UPDATE SET copia = excluded.copia, pagina = excluded.pagina, frazione = excluded.frazione, quando = excluded.quando WHERE excluded.quando >= quando`).run(p.capitolo, p.copia, p.pagina, p.frazione, p.quando)
-      if (k.lettoIl !== null || avanzato(p.copia, p.visto ?? p) < LETTO - 1e-9) return { letto: false }
-      db.prepare('UPDATE capitolo SET lettoIl = ? WHERE id = ?').run(ora(), p.capitolo)
-      return { letto: true }
+      if (k.lettoIl !== null && k.stato !== 'daLeggere') return { letto: false }
+      const visto = avanzato(p.copia, p.visto ?? p) + 1e-9, iniziata = k.stato === 'daLeggere' && visto >= INIZIATA, letto = k.lettoIl === null && visto >= LETTO
+      if (iniziata) db.prepare("UPDATE serie SET stato = 'lettura' WHERE id = ?").run(k.serie!)
+      if (letto) db.prepare('UPDATE capitolo SET lettoIl = ? WHERE id = ?').run(ora(), p.capitolo)
+      return { letto, ...(iniziata && { iniziata }) }
     },
 
     riprendi(serie) {

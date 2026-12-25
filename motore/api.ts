@@ -24,6 +24,7 @@ import type { Doppie } from './copie-doppie.ts'
 import type { Scarti } from './scarti.ts'
 import { AUTOMATICHE, type Automatica } from '../comune/scelta-fonte.ts'
 import type { Importazione, Voce } from './importa.ts'
+import { misura } from './immagini.ts'
 import type { Lettura } from './lettura.ts'
 import { cercaPassi, type Passo } from './ricerca.ts'
 import { chiaveTitolo, nomiDiversi, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
@@ -210,13 +211,52 @@ export function creaApp(p: Parti): Api {
   app.delete<{ Params: { id: number }; Querystring: { file: 'tieni' | 'cestina' } }>('/api/serie/:id', { schema: { ...conId, querystring: oggetto({ file: { enum: ['tieni', 'cestina'] } }) } }, async (r) => {
     const s = serieO404(r.params.id)
     if (r.query.file === 'cestina' && s.cartella) await archivio.cestina(String(s.cartella)) // prima i file: se l'archivio manca non si perde nulla
-    db.prepare('DELETE FROM serie WHERE id = ?').run(r.params.id); await p.copertine.togli(r.params.id, s.copertina as string | null)
+    db.prepare('DELETE FROM serie WHERE id = ?').run(r.params.id); await p.copertine.togli(r.params.id)
     avvisa('serie'); return { ok: true }
   })
   app.get<{ Params: { id: number } }>('/api/serie/:id/copertina', { schema: conId }, async (r, a) => {
     const b = await p.copertine.leggi(r.params.id), tipo = b && tipoDi(Buffer.from(b))
     if (!tipo) throw manca('copertina')
     return a.type(tipo).header('cache-control', 'private, max-age=86400').send(Buffer.from(b))
+  })
+
+  // ---- Scelta della copertina: gli indirizzi restano qui, dal browser arriva solo il sito
+  const legami = (n: number) => db.prepare('SELECT sito, ref, copertina FROM collegamento WHERE serie = ? ORDER BY ordine').all(n) as { sito: Sito; ref: string; copertina: string | null }[]
+  const legame = (n: number, sito: Sito) => { const l = legami(n).find((x) => x.sito === sito); if (!l) throw manca('fonte'); return l }
+  const misure = (b: Uint8Array | null) => { const m = b && misura(b); return m && { larghezza: m.larghezza, altezza: m.altezza } }
+  const primaDi = new Map<number, string | null>()
+  app.get<{ Params: { id: number } }>('/api/serie/:id/copertine', { schema: conId }, async (r) => {
+    const n = r.params.id, u = serieO404(n).copertina as string | null, attuale = u ? await p.copertine.salvata(n, u) : null, viste = await Promise.all(legami(n).map(async (l) => ({ l, b: l.copertina ? await p.copertine.salvata(n, l.copertina) : null })))
+    // Un sito può spostare la stessa immagine: se nessun indirizzo coincide si guarda il contenuto.
+    const usata = u === null ? undefined : viste.find((x) => x.l.copertina === u) ?? viste.find((x) => x.b && attuale && Buffer.compare(x.b, attuale) === 0)
+    return { attuale: misure(attuale), fonti: viste.map((x) => ({ sito: x.l.sito, inUso: x === usata, automatica: fonti.sorgenti.has(x.l.sito), misure: misure(x.b) })) }
+  })
+  app.post<{ Params: { id: number }; Body: { sito: Sito; ricarica: boolean } }>('/api/serie/:id/copertine/leggi', { schema: { ...conId, body: oggetto({ sito, ricarica: { type: 'boolean' } }) } }, async (r) => {
+    const n = r.params.id, k = r.body.sito; serieO404(n); let l = legame(n, k)
+    const gia = l.copertina && !r.body.ricarica ? await p.copertine.salvata(n, l.copertina) : null; if (gia) return misure(gia)
+    const s = fonti.sorgenti.get(k), ferma = coda.stato().pause.find((x) => x.sito === k)
+    if (!s) throw new ErroreUtente('Questo sito si apre solo a mano: KomaHwa non può scaricarne la copertina')
+    if (ferma) throw new ErroreUtente(ferma.motivo)
+    const b = await conPausa(coda, k, async () => {
+      if (!l.copertina || r.body.ricarica) { const t = await s.serie(l.ref); if (db.prepare('SELECT 1 FROM serie WHERE id = ?').get(n)) libreria.completa(n, t); l = legame(n, k) }
+      return l.copertina ? p.copertine.riprendi(n, l.copertina) : null
+    })
+    if (b === null) throw new ErroreUtente('Questa fonte non ha una copertina')
+    if (fallito(b)) throw new ErroreUtente(b.messaggio)
+    return misure(b)
+  })
+  app.get<{ Params: { id: number; sito: Sito } }>('/api/serie/:id/copertine/:sito', { schema: { params: oggetto({ id, sito }) } }, async (r, a) => {
+    const u = legame(r.params.id, r.params.sito).copertina, b = u ? await p.copertine.salvata(r.params.id, u) : null, tipo = b && tipoDi(Buffer.from(b))
+    if (!tipo) throw manca('copertina')
+    return a.type(tipo).header('cache-control', 'private, max-age=86400').send(Buffer.from(b))
+  })
+  /** `null` rimette quella di prima. */
+  app.put<{ Params: { id: number }; Body: { sito: Sito | null } }>('/api/serie/:id/copertina', { schema: { ...conId, body: oggetto({ sito: { anyOf: [sito, { type: 'null' }] } }) } }, async (r) => {
+    const n = r.params.id, ora = serieO404(n).copertina as string | null
+    if (r.body.sito === null && !primaDi.has(n)) throw new ErroreUtente('Non c’è una copertina precedente da rimettere')
+    const u = r.body.sito === null ? primaDi.get(n)! : legame(n, r.body.sito).copertina
+    if (r.body.sito !== null && (!u || !await p.copertine.salvata(n, u))) throw new ErroreUtente('La copertina di questa fonte non è ancora stata scaricata')
+    db.prepare('UPDATE serie SET copertina = ? WHERE id = ?').run(u, n); primaDi.set(n, ora); avvisa('serie'); return { ok: true }
   })
 
   app.get<{ Params: { id: number } }>('/api/serie/:id/doppie', { schema: conId }, async (r) => { serieO404(r.params.id); return p.doppie.elenco(r.params.id) })
@@ -309,7 +349,7 @@ export function creaApp(p: Parti): Api {
     return a.type(tipo).header('content-length', n).send(createReadStream(file))
   })
   // POST per sendBeacon, che alla chiusura della pagina non sa fare altro
-  app.route<{ Body: Posizione & { visto?: Punto } }>({ method: ['PUT', 'POST'], url: '/api/posizione', schema: { body: oggetto({ capitolo: id, copia: id, ...punto, quando: { type: 'integer', minimum: 0 }, visto: oggetto(punto) }, ['capitolo', 'copia', 'pagina', 'frazione', 'quando']) }, handler: async (r) => { const x = lettura.salva(r.body); if (x.letto) avvisa('serie'); return x } })
+  app.route<{ Body: Posizione & { visto?: Punto } }>({ method: ['PUT', 'POST'], url: '/api/posizione', schema: { body: oggetto({ capitolo: id, copia: id, ...punto, quando: { type: 'integer', minimum: 0 }, visto: oggetto(punto) }, ['capitolo', 'copia', 'pagina', 'frazione', 'quando']) }, handler: async (r) => { const x = lettura.salva(r.body); if (x.letto || x.iniziata) avvisa('serie'); return x } })
   app.get<{ Params: { id: number } }>('/api/serie/:id/riprendi', { schema: conId }, async (r) => { serieO404(r.params.id); return lettura.riprendi(r.params.id) ?? {} })
 
   // ---- Ritaglio

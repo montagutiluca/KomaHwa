@@ -11,11 +11,11 @@ import type { Fonte, Sorgente } from '../fonti/tipi.ts'
 import { campione, cartella, jpegFinto, reteFinta } from './aiuti.ts'
 
 const JPG = campione('a.jpg'), PNG = campione('a.png')
-type Mondo = { capitoli: Record<string, CapitoloTrovato[]>; giu: Set<string>; immagine: (u: string) => Uint8Array }
+type Mondo = { capitoli: Record<string, CapitoloTrovato[]>; giu: Set<string>; sposta?: string; immagine: (u: string) => Uint8Array }
 const cap = (numero: string, x: Partial<CapitoloTrovato> = {}): CapitoloTrovato => ({ ref: numero + (x.lingua ?? ''), numero, indirizzo: 'https://uno.test/' + numero, ...x })
 async function nuova(t: TestContext) {
   const m: Mondo = { capitoli: { uno: [cap('1'), cap('2'), cap('3', { accesso: 'pagamento' })], due: [cap('1'), cap('1', { lingua: 'it' })] }, giu: new Set(), immagine: (u) => u.includes('uno') ? JPG : PNG }
-  const S = (sito: string): SerieTrovata => ({ sito, ref: 'x', titolo: 'Prova', titoliAlt: ['Altro ' + sito], indirizzo: `https://${sito}.test/x`, copertina: `https://${sito}.test/cop` })
+  const S = (sito: string): SerieTrovata => ({ sito, ref: 'x', titolo: 'Prova', titoliAlt: ['Altro ' + sito], indirizzo: `https://${sito}.test/x`, copertina: `https://${sito}.test/cop${m.sposta ?? ''}` })
   const fonte = (id: string): Fonte => ({ id, nome: id.toUpperCase(), modo: 'auto', crea: () => { const su = () => { if (m.giu.has(id)) throw new ErroreSorgente('bloccata', `${id}.test non accetta richieste (403)`) }; return {
     sito: id, domini: [`${id}.test`], riconosci: (u) => u === `https://${id}.test/x` ? 'x' : null, cerca: async (q) => { su(); return q === 'niente' ? [] : [S(id)] }, serie: async () => { su(); return S(id) }, capitoli: async () => { su(); return m.capitoli[id]! }, pagine: async (r) => { su(); return [0, 1].map((i) => ({ url: `https://${id}.test/${r}/${i}` })) },
   } as Sorgente } })
@@ -217,4 +217,23 @@ test('nomi e titolo della serie: si sceglie fra quelli che ha', async (t) => {
   assert.deepEqual((await x.chiedi('GET', `/api/serie/${id}/nomi`)).j, [{ nome: 'Prova', siti: ['uno'] }, { nome: 'Altro uno', siti: [] }])
   assert.equal((await x.chiedi('PUT', `/api/serie/${id}/titolo`, { titolo: 'Inventato' })).stato, 400); assert.equal((await x.chiedi('PUT', `/api/serie/${id}/titolo`, { titolo: 'Altro uno' })).stato, 200)
   const d = (await x.chiedi('GET', `/api/serie/${id}`)).j; assert.deepEqual([d.titolo, d.nomi, d.titoliAlt], ['Altro uno', ['Prova'], ['Prova']]); assert.equal((await x.chiedi('GET', '/api/serie/999/nomi')).stato, 404)
+})
+test('copertine delle fonti: si leggono, si scelgono, si torna indietro e si ricaricano', async (t) => {
+  const x = await nuova(t), id = await x.aggiungi({ sorgenti: [{ sito: 'uno', ref: 'x' }, { sito: 'due', ref: 'x' }] }), q = `/api/serie/${id}/copertin`, n = (s: string) => x.r.richieste.filter((u) => u === `https://${s}.test/cop`).length
+  const usata = async () => (await x.chiedi('GET', q + 'e')).j.fonti.filter((f: any) => f.inUso).map((f: any) => f.sito), leggi = (sito: string, ricarica = false) => x.chiedi('POST', q + 'e/leggi', { sito, ricarica })
+  assert.deepEqual(await usata(), ['uno']); assert.equal((await x.chiedi('GET', q + 'e/due')).stato, 404)
+  const d = await leggi('due'); assert.equal(d.stato, 200); assert.ok(d.j.larghezza > 0 && d.j.altezza > 0); await leggi('due'); assert.equal(n('due'), 1)
+  assert.equal((await x.chiedi('GET', q + 'e/due')).x.headers['content-type'], 'image/png')
+  assert.equal((await x.chiedi('PUT', q + 'a', { sito: 'due' })).stato, 200); assert.deepEqual(await usata(), ['due']); assert.equal((await x.chiedi('GET', q + 'a')).x.headers['content-type'], 'image/png')
+  assert.equal((await x.chiedi('PUT', q + 'a', { sito: null })).stato, 200); assert.deepEqual(await usata(), ['uno'])
+  await leggi('due', true); assert.equal(n('due'), 2)
+  // Un ricaricamento fallito non butta la copertina che c'è già, e senza immagine non si può scegliere.
+  x.m.giu.add('due'); const no = await leggi('due', true); assert.equal(no.stato, 400); assert.match(no.j.errore, /non accetta/); assert.equal((await x.chiedi('GET', q + 'e/due')).stato, 200)
+  assert.equal((await leggi('mano')).stato, 404); assert.equal((await x.chiedi('PUT', q + 'a', { sito: 'mano' })).stato, 404); assert.equal((await x.chiedi('GET', '/api/serie/999/copertine')).stato, 404)
+  await x.chiedi('DELETE', `/api/serie/${id}?file=tieni`); assert.deepEqual(readdirSync(join(x.c, 'dati', 'copertine')), [])
+})
+test('la stessa immagine spostata a un altro indirizzo resta quella in uso', async (t) => {
+  const x = await nuova(t), id = await x.aggiungi(), u = `/api/serie/${id}/copertine`; await x.chiedi('GET', `/api/serie/${id}/copertina`)
+  x.m.sposta = '-2'; await x.chiedi('POST', u + '/leggi', { sito: 'uno', ricarica: true }); assert.equal((await x.chiedi('GET', u)).j.fonti[0].inUso, true)
+  x.m.sposta = '-3'; x.m.immagine = () => PNG; await x.chiedi('POST', u + '/leggi', { sito: 'uno', ricarica: true }); const d = (await x.chiedi('GET', u)).j; assert.equal(d.fonti[0].inUso, false); assert.ok(d.attuale)
 })

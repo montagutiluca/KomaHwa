@@ -5,7 +5,8 @@ import type { ModoScarica, StatoLettura } from '../motore/libreria.ts'
 import { Aggiungi, dettaglio } from './Aggiungi.tsx'
 import { chiama, useDati, type Capitolo, type Scheda } from './api.ts'
 import { app } from './app.ts'
-import { A, ApriSito, capitoli as conta, Copertina, Errore, Finestra, Ic, indirizzoLibreria, NOME_LINGUA, Ossa, peso, quando, useAvviso, useAzione, vai } from './base.tsx'
+import { A, ApriSito, capitoli as conta, Errore, Finestra, Ic, indirizzoLibreria, NOME_LINGUA, Ossa, peso, quando, useAvviso, useAzione, vai } from './base.tsx'
+import { CopertinaSerie } from './Copertine.tsx'
 import { BottoneNomi, IconeFonti, Informazioni, useFonti } from './Nomi.tsx'
 import { gruppiPagine, quantiCapitoli, quantiDoppi } from './testi.ts'
 import { ConfrontoVisivo } from './ConfrontoVisivo.tsx'
@@ -40,7 +41,7 @@ export function Serie({ id }: { id: number }) {
   const aggiorna = () => fai(async () => { const r = await chiama<{ nuovi: number; errori: { sito: Sito; messaggio: string }[] }>('POST', `/api/serie/${id}/aggiorna`); avviso(r.errori[0]?.messaggio ?? (r.nuovi ? `${conta(r.nuovi)} in più.` : 'Nessun nuovo capitolo.'), { errore: r.errori.length > 0 }) })
   return <>{indietro}
     {errore && <Errore testo={errore} rileggi={rileggi} />}
-    <div className="serie"><div className="cop"><Copertina s={s} /></div><div>
+    <div className="serie"><CopertinaSerie s={s} /><div>
       <div><div className="tit-s"><h1>{s.titolo}</h1><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}{s.collegamenti.length > 0 && <div className="fonti-q"><IconeFonti siti={s.collegamenti.map((c) => c.sito)} fonti={fonti} /></div>}
         <div className="fila serie-azioni">{pronto && <A className="b pieno" href={`/leggi/${id}/${pronto.id}`}><Ic n="leggi" />{letto || (s.riprendi && (s.riprendi.pagina > 0 || s.riprendi.frazione > 0)) ? 'Continua dal' : 'Leggi il'} cap. {pronto.numero}</A>}
           <select aria-label="Stato" value={s.stato} onChange={(e) => void modifica({ stato: e.target.value as StatoLettura })}>{Object.entries(STATI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

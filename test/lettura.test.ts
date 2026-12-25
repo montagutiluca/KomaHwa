@@ -45,3 +45,9 @@ test('parti nascoste: il 95% si conta su ciò che si vede e si riprende dal prim
   x.l.salva(P(2, 0, 0.5, 3)); taglia(2, 0, 400, 700); assert.deepEqual(x.l.riprendi(1), P(2, 0, 0.7, 3)); taglia(2, 0, 700, 1000); assert.deepEqual(x.l.riprendi(1), P(2, 1, 0, 3))
   x.db.exec("UPDATE pagina SET impronta = 'crediti' WHERE copia = 2 AND ordine = 1; INSERT INTO immagine_nascosta VALUES (1, 'crediti')"); assert.deepEqual([x.l.riprendi(1)!.pagina, x.l.riprendi(1)!.frazione], [0, 0.4])
 })
+test('da metà capitolo la serie passa da "Da leggere" a "In lettura"; gli altri stati non cambiano', () => {
+  const x = nuova(), stato = () => x.db.prepare('SELECT stato FROM serie').get()!.stato; x.db.exec("UPDATE serie SET stato = 'daLeggere'")
+  assert.equal(x.l.salva(P(1, 0, 0.98, 1)).iniziata, undefined); assert.equal(stato(), 'daLeggere')
+  assert.equal(x.l.salva({ ...P(1, 0, 0, 2), visto: { pagina: 1, frazione: 0 } }).iniziata, true); assert.equal(stato(), 'lettura')
+  for (const s of ['pausa', 'completata', 'abbandonata']) { x.db.exec(`UPDATE serie SET stato = '${s}'`); x.l.salva(P(2, 1, 0.5, 3)); assert.equal(stato(), s) }
+})

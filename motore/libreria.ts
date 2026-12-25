@@ -71,7 +71,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
     })
   }
   function completa(serie: number, t: SerieTrovata) {
-    db.prepare('UPDATE collegamento SET titolo = ?1, info = coalesce(?2, info), infoIl = iif(?2 IS NULL, infoIl, ?3) WHERE serie = ?4 AND sito = ?5 AND ref = ?6').run(t.titolo, t.info ? JSON.stringify(t.info) : null, ora(), serie, t.sito, t.ref)
+    db.prepare('UPDATE collegamento SET titolo = ?1, info = coalesce(?2, info), infoIl = iif(?2 IS NULL, infoIl, ?3), copertina = coalesce(?7, copertina) WHERE serie = ?4 AND sito = ?5 AND ref = ?6').run(t.titolo, t.info ? JSON.stringify(t.info) : null, ora(), serie, t.sito, t.ref, t.copertina ?? null)
     unisci(serie, t)
   }
   function unisci(serie: number, t: SerieTrovata) {

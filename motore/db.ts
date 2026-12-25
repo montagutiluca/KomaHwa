@@ -56,6 +56,8 @@ CREATE UNIQUE INDEX collegamento_sito ON collegamento (serie, sito)`,
 'ALTER TABLE capitolo ADD COLUMN scartatoIl INTEGER',
 // 7: come ogni sito chiama la serie e cosa ne dice (JSON di InfoSerie)
 'ALTER TABLE collegamento ADD COLUMN titolo TEXT; ALTER TABLE collegamento ADD COLUMN info TEXT; ALTER TABLE collegamento ADD COLUMN infoIl INTEGER',
+// 8: la copertina secondo ogni sito, per poterla scegliere
+'ALTER TABLE collegamento ADD COLUMN copertina TEXT',
 ]
 
 export function apriDb(file: string): DatabaseSync {
