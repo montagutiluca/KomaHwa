@@ -5,6 +5,8 @@
 
 Follow, read and archive manga and manhwa locally: a library that remembers where you stopped, new chapters checked automatically, a vertical-scroll reader, and chapters kept in a folder that stays yours. It runs as a Windows app, or in a container on a NAS that you open in the browser, phone included.
 
+**[Download KomaHwa for Windows](https://github.com/montagutiluca/KomaHwa/releases/latest)**
+
 > The user interface is in **Italian only**. This page gives the Italian label next to each step. The illustrated [PDF guide](docs/guida.pdf) is in Italian.
 
 ![Library with the series being read](docs/screenshots/libreria.webp)
@@ -29,9 +31,11 @@ Follow, read and archive manga and manhwa locally: a library that remembers wher
 
 ## How to use it
 
-### 1. First start
+### 1. Install and first start
 
-In the Windows app, choose the folder for your chapters. Pick a disk with plenty of space that is not synced with OneDrive or Dropbox.
+You need Windows 10 or 11, 64-bit. Download the installer from the [latest release](https://github.com/montagutiluca/KomaHwa/releases/latest) and open it. It is not signed, so Windows may show "Windows protected your PC": check that the SHA-256 matches the one on the release page, then press **More info** and **Run anyway**.
+
+On first start, choose the folder for your chapters. Pick a disk with plenty of space that is not synced with OneDrive or Dropbox.
 
 ### 2. Add a series
 
@@ -93,7 +97,9 @@ Sites change often: a source may stop working until it is updated.
 - **Paid** chapters are never downloaded.
 - Use it for personal copies, within the laws of your country and the rules of each site. When you can, support authors and official releases.
 
-## Requirements
+## Requirements to run the code
+
+For the Windows app, the installer is all you need.
 
 - [Node.js](https://nodejs.org) 26 or later (TypeScript runs directly, SQLite is built in).
 - Windows 10 or 11, 64-bit, for the app and to build the installer.
@@ -120,8 +126,6 @@ $env:KH_ARCHIVIO = 'D:\Manga\KomaHwa'
 | `npm run installatore` | builds the Windows installer in `dist` |
 | `npm run nas` | copies the program to the NAS and prepares the compose file ([access from outside](docs/ACCESSO.md), in Italian) |
 | `npm run estensione` | builds the Chrome and Edge extension, which saves the chapter open in the browser to the NAS |
-
-The installer is not signed: Windows may show "Windows protected your PC".
 
 ## Your data
 

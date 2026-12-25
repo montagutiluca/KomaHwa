@@ -5,7 +5,7 @@
 
 Segue, legge e archivia manga e manhwa in locale: una libreria con il punto a cui sei arrivato, le uscite controllate da sole, un lettore a scorrimento verticale e i capitoli in una cartella che resta tua. Funziona come app per Windows oppure in un contenitore su un NAS, da aprire nel browser anche dal telefono.
 
-**[Guida all'uso in PDF](docs/guida.pdf)**, con tutte le schermate.
+**[Scarica KomaHwa per Windows](https://github.com/montagutiluca/KomaHwa/releases/latest)** · **[Guida all'uso in PDF](docs/guida.pdf)**, con tutte le schermate.
 
 ![Libreria con le serie in lettura](docs/screenshots/libreria.webp)
 
@@ -29,9 +29,11 @@ Segue, legge e archivia manga e manhwa in locale: una libreria con il punto a cu
 
 ## Come si usa
 
-### 1. Primo avvio
+### 1. Installazione e primo avvio
 
-Nell'app per Windows scegli la cartella dove tenere i capitoli. Meglio un disco con molto spazio e non sincronizzato con OneDrive o Dropbox.
+Serve Windows 10 o 11 a 64 bit. Scarica l'installatore dall'[ultima versione](https://github.com/montagutiluca/KomaHwa/releases/latest) e aprilo. Non è firmato, quindi Windows può mostrare "PC protetto da Windows": controlla che lo SHA-256 sia quello scritto nella pagina della versione, poi premi **Ulteriori informazioni** ed **Esegui comunque**.
+
+Al primo avvio scegli la cartella dove tenere i capitoli. Meglio un disco con molto spazio e non sincronizzato con OneDrive o Dropbox.
 
 ### 2. Aggiungere una serie
 
@@ -93,7 +95,9 @@ I siti cambiano spesso: una fonte può smettere di funzionare finché non viene 
 - I capitoli **a pagamento** non si scaricano mai.
 - Usalo per copie personali, nel rispetto delle leggi del tuo Paese e delle regole dei siti. Quando puoi, sostieni autori ed edizioni ufficiali.
 
-## Requisiti
+## Requisiti per usare il codice
+
+Per l'app di Windows basta l'installatore.
 
 - [Node.js](https://nodejs.org) 26 o successivo (esegue TypeScript direttamente, SQLite è incluso).
 - Windows 10 o 11 a 64 bit per l'app e per creare l'installatore.
@@ -120,8 +124,6 @@ $env:KH_ARCHIVIO = 'D:\Manga\KomaHwa'
 | `npm run installatore` | crea l'installatore per Windows in `dist` |
 | `npm run nas` | copia il programma sul NAS e prepara il compose ([accesso da fuori](docs/ACCESSO.md)) |
 | `npm run estensione` | prepara l'estensione per Chrome ed Edge, che salva sul NAS il capitolo aperto nel browser |
-
-L'installatore non è firmato: Windows può mostrare "PC protetto da Windows".
 
 ## I tuoi dati
 
