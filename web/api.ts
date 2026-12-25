@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Automatica } from '../comune/scelta-fonte.ts'
-import type { Lingua, Posizione, SerieTrovata, Sito } from '../comune/tipi.ts'
+import type { Lingua, Posizione, Sito } from '../comune/tipi.ts'
 import type { Evento } from '../motore/api.ts'
 import type { Esito } from '../motore/qualita.ts'
 import type { ModoScarica, Piattaforma, StatoLettura } from '../motore/libreria.ts'
@@ -12,7 +12,7 @@ export type Scheda = {
   id: number; titolo: string; titoliAlt: string[]; copertina: string | null; stato: StatoLettura; voto: number | null; note: string | null; etichette: string[]; lingue: Lingua[]; fonte: Sito | null; automatica: Automatica; scarica: ModoScarica; byte: number
   collegamenti: Collegamento[]; piattaforme: Piattaforma[]; qualita: Esito[]; capitoli: Capitolo[]; riprendi: Posizione | null
 }
-export type Trovata = SerieTrovata & { serie?: number; simile?: { id: number; titolo: string } }
+export type { Trovata } from './scelte.ts'
 export type Conteggi = { totale: number; liberi: number; aPagamento: number; registrazione: number }
 export type StatoDownload = {
   sospesa: boolean

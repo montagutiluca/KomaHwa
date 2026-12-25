@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import type { EsitoImportazione, Lavoro, RigaAnteprima, StatoImportazione, StatoRicerca, TrovateRiga } from '../motore/importa.ts'
+import type { EsitoImportazione, Lavoro, StatoImportazione, StatoRicerca, TrovateRiga } from '../motore/importa.ts'
 import type { StatoLettura } from '../motore/libreria.ts'
 import { CopertinaTrovata } from './Aggiungi.tsx'
 import { chiama, testoErrore, useDati, type StatoFonti, type Trovata } from './api.ts'
@@ -7,18 +7,12 @@ import { A, Finestra, Ic, Ossa, SCARICA, useAvviso, useAzione } from './base.tsx
 import { perRicerca } from '../comune/numero.ts'
 import { Avanzamento, cercabili, Segno } from './Avanzamento.tsx'
 import { useRicerca } from './ricerca.ts'
+import { attive, chiusura, controllare, incerti, indecise, occupati, pronte, scegliere, senzaFonte, type Riga } from './scelte.ts'
 import { STATI, VOTI, votoScritto } from './filtri.ts'
 
-/** Una voce proposta o scelta su un sito. Chi la toglie la vede ancora, spenta. `dubbia`: è uguale solo un titolo alternativo e nessuno ha ancora deciso. */
-type Scelta = { t: Trovata; si: boolean; dubbia?: boolean }
-type Riga = RigaAnteprima & { scelta: boolean; aParte: boolean; fonti: Record<string, Scelta>; candidate: Trovata[]; /** siti con più voci dello stesso nome */ piu: string[] }
 type Vista = 'tutte' | 'pronte' | 'controllare' | 'scegliere' | 'importate'
 type Cerca = Omit<StatoRicerca, 'trovate'>
 const NUMERO = /^\d{1,6}([.,]\d{1,4})?$/
-const controllare = (r: Riga) => r.problemi.length > 0 || !!r.gia && !r.gia.certa
-const attive = (r: Riga) => Object.values(r.fonti).filter((f) => f.si), occupati = (r: Riga) => [...new Set([...(r.fonte ? [r.fonte.sito] : []), ...(r.gia?.siti ?? [])])]
-const incerti = (r: Riga) => r.piu.filter((k) => !r.fonti[k])
-const scegliere = (r: Riga) => r.titolo !== '' && (incerti(r).length > 0 || Object.values(r.fonti).some((f) => f.dubbia) || !attive(r).length && occupati(r).length < 2), senzaFonte = (r: Riga) => !attive(r).length && !occupati(r).length
 const serie = (n: number) => n === 1 ? '1 serie' : `${n.toLocaleString('it')} serie`
 const cifra = (s: string | undefined) => Number((s ?? '').replace(',', '.'))
 
@@ -105,9 +99,9 @@ export function Importa() {
 
   // Una riga appena decisa resta in "Da scegliere" finché non si cambia elenco: si può ripensarci.
   const cambia = (n: number, x: Partial<Riga>) => { if (x.fonti) setToccate((s) => new Set(s).add(n)); modifica([n], (r) => ({ ...r, ...x })) }
-  const corso = inCorso, daFare = righe.filter((r) => !importate.has(r.riga)), finita = (r: Riga) => !corso || !r.titolo || finite.has(r.riga), pronta = (r: Riga) => r.scelta && !!r.titolo && finita(r) && !scegliere(r) && !controllare(r) && !senzaFonte(r)
-  const ELENCHI: Record<Vista, Riga[]> = { tutte: daFare, pronte: daFare.filter(pronta), controllare: daFare.filter(controllare), scegliere: daFare.filter((r) => finita(r) && scegliere(r)), importate: righe.filter((r) => importate.has(r.riga)) }
-  const viste = vista === 'scegliere' ? daFare.filter((r) => finita(r) && scegliere(r) || toccate.has(r.riga)) : ELENCHI[vista], scelte = corso ? ELENCHI.pronte : daFare.filter((r) => r.scelta)
+  const corso = inCorso, daFare = righe.filter((r) => !importate.has(r.riga)), finita = (r: Riga) => !corso || !r.titolo || finite.has(r.riga)
+  const ELENCHI: Record<Vista, Riga[]> = { tutte: daFare, pronte: pronte(daFare, finita), controllare: daFare.filter(controllare), scegliere: daFare.filter((r) => finita(r) && scegliere(r)), importate: righe.filter((r) => importate.has(r.riga)) }
+  const viste = vista === 'scegliere' ? daFare.filter((r) => finita(r) && scegliere(r) || toccate.has(r.riga)) : ELENCHI[vista], sicure = ELENCHI.pronte, lasciate = daFare.filter((r) => r.titolo).length, sospese = vista === 'scegliere' || vista === 'controllare' ? indecise(daFare, finita, vista) : []
   if (vista === 'scegliere') viste.sort((a, b) => Number(senzaFonte(b)) - Number(senzaFonte(a))) // prima quelle che resterebbero senza sorgente
   const nuove = righe.filter((r) => !r.gia).length, proposte = ELENCHI.scegliere.reduce((n, r) => n + Object.values(r.fonti).filter((f) => f.dubbia).length, 0), daScegliere = ELENCHI.scegliere.length, tutteViste = viste.filter((r) => r.titolo).every((r) => r.scelta)
   const concludi = async (x: EsitoImportazione) => { giro.current = 0; await chiama('DELETE', '/api/importa/lavoro'); setEsito(x); scrollTo(0, 0) }
@@ -117,8 +111,9 @@ export function Importa() {
     const voci = l.map((r) => ({ titolo: r.titolo, stato: r.stato, voto: r.voto, letto: r.letto ? r.letto.replace(',', '.') : undefined, lettoIl: r.lettoIl, note: r.note, etichette: r.etichette, sito: r.sito, indirizzo: r.indirizzo, aParte: r.aParte, altre: attive(r).map((f) => f.t.indirizzo) }))
     await manda(); await chiama<EsitoImportazione>('POST', '/api/importa', { voci, scarica, righe: l.map((r) => r.riga) })
     const s = await chiama<StatoRicerca>('GET', '/api/importa/cerca?da=1000000'), fatte = new Set(s.importate); metti(s)
-    if (!s.inCorso && !righe.some((r) => r.scelta && !fatte.has(r.riga))) await concludi(s.somma)
+    if (!s.inCorso && chiusura(righe.filter((r) => !fatte.has(r.riga))) === 'da sola') await concludi(s.somma)
   })
+  const insieme = (l: Riga[]) => { setConferma(-1); void invia(l).then((ok) => { setConferma(0); if (ok) avviso(l.length === 1 ? `"${l[0]!.titolo}" è nella tua libreria.` : `${serie(l.length)} sono nella tua libreria.`) }) }
   const inAttesa = new Set(cerca?.attive.map((a) => a.riga))
   const una = (r: Riga) => {
     const dopo = viste[viste.indexOf(r) + 1]?.riga; setConferma(r.riga)
@@ -137,7 +132,7 @@ export function Importa() {
         <div className="corso-i"><section><h3>In corso</h3><ul>{cerca.attive.map((a) => <li key={a.riga}><Segno s="cerco" /><span><b className="due">{perRiga.get(a.riga)?.titolo}</b><span className="sec">{a.altriNomi ? 'Altri nomi su ' : 'Aspetto '}{a.siti.length > 3 ? `${a.siti.length} fonti` : a.siti.map(nomeDi).join(', ') || 'l’esito'}</span></span></li>)}</ul></section>
           <section><h3>Già cercati</h3>{cercati.length ? <ul tabIndex={0} aria-label="Titoli già cercati">{cercati.map((r) => <li key={r.riga}><button type="button" onClick={() => vaiA(r.riga)}><Segno s={(scegliere(r) || controllare(r)) && !importate.has(r.riga) ? 'vuota' : 'trovata'} /><b className="due">{r.titolo}</b><span className="sec">{comeVa(r)}</span></button></li>)}</ul> : <p className="sec">I primi titoli arrivano tra poco.</p>}</section></div></>
         : daFare.some((r) => r.titolo && !finite.has(r.riga)) ? <div className="fila"><p role="status">Ricerca fermata: cercati {finite.size} titoli su {conTitolo}.</p><button className="b bordo spinge" disabled={attesa} onClick={() => void comanda('POST', '/api/importa/riprendi')}>Riprendi la ricerca</button></div>
-        : <p role="status">Ricerca finita. {daScegliere ? `Per ${serie(daScegliere)} serve una tua scelta: le trovi in "Da scegliere".` : 'Ogni serie ha una corrispondenza.'}</p>}
+        : <p role="status">Ricerca finita. {sicure.length > 0 && `${serie(sicure.length)} ${sicure.length === 1 ? 'è pronta' : 'sono pronte'}: puoi ${sicure.length === 1 ? 'importarla' : 'importarle insieme'} con il pulsante in basso. `}{daScegliere ? `Per ${serie(daScegliere)} serve una tua scelta: le trovi in "Da scegliere".` : !sicure.length && daFare.length ? '' : 'Ogni serie ha una corrispondenza.'}</p>}
       {totali.length > 0 && <fieldset className="fonti-i" style={{ marginTop: 12 }}><legend className="sec">Stesso nome trovato su</legend>{totali.map(([k, x]) => <label key={k} className="fonte-i"><input type="checkbox" checked={x.si === x.n} ref={(e) => { if (e) e.indeterminate = x.si > 0 && x.si < x.n }} onChange={(e) => { const si = e.target.checked; modifica(daFare.filter((r) => r.fonti[k] && !r.fonti[k].dubbia).map((r) => r.riga), (r) => ({ ...r, fonti: { ...r.fonti, [k]: { ...r.fonti[k]!, si } } })) }} />{nomeDi(k)} <span className="sec">{x.n}</span></label>)}</fieldset>}
       {cerca.errori.map((e) => <div className="nota" key={e.sito} style={{ marginTop: 10 }}><Ic n="attenzione" /><span>{nomeDi(e.sito)}: {e.messaggio}</span></div>)}</section>}
     <div className="elenco imp" style={{ marginTop: 16 }}>
@@ -160,9 +155,10 @@ export function Importa() {
               {finita(r) ? <button className={`b si-i ${senzaFonte(r) ? 'bordo' : 'pieno'}`} disabled={!r.scelta || attesa} aria-busy={conferma === r.riga} aria-label={`Conferma ${t}`} onClick={() => una(r)}>{conferma === r.riga ? 'Importo…' : senzaFonte(r) ? 'Conferma senza fonte' : 'Conferma'}</button> : <span className="sec attesa-i">{inAttesa.has(r.riga) ? <><Segno s="cerco" />Cerco…</> : 'In attesa'}</span>}</div>}</div>
           <label className="v"><span>Stato</span><select value={r.stato} disabled={!r.scelta} onChange={(e) => cambia(r.riga, { stato: e.target.value as StatoLettura })}>{Object.entries(STATI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label className="v"><span>Letto fino al</span><input id={`cap-${r.riga}`} className="campo" inputMode="decimal" autoComplete="off" value={r.letto ?? ''} disabled={!r.scelta} aria-invalid={male || undefined} onChange={(e) => cambia(r.riga, { letto: e.target.value.trim() })} />{male && <em>Serve un numero</em>}</label>
-          <label className="v"><span>Voto</span><select value={r.voto ?? ''} disabled={!r.scelta} onChange={(e) => cambia(r.riga, { voto: e.target.value ? +e.target.value : undefined })}><option value="">Non dato</option>{VOTI.map((v) => <option key={v} value={v}>{votoScritto(v)}</option>)}</select></label></li> })}</ul>}</div>
+          <label className="v"><span>Voto</span><select value={r.voto ?? ''} disabled={!r.scelta} onChange={(e) => cambia(r.riga, { voto: e.target.value ? +e.target.value : undefined })}><option value="">Non dato</option>{VOTI.map((v) => <option key={v} value={v}>{votoScritto(v)}</option>)}</select></label></li> })}</ul>}
+      {!corso && sospese.length > 1 && <div className="aiuto-i"><p className="sec">Queste serie restano fuori dal pulsante in basso. Confermale una alla volta, oppure tutte insieme con le sole fonti già spuntate.</p><button className="b bordo" disabled={attesa} onClick={() => insieme(sospese)}>Importa {serie(sospese.length)} così come sono</button></div>}</div>
     <div className="piede-i"><label className="fila"><span>Capitoli nuovi</span><select value={scarica} onChange={(e) => { const x = e.target.value as 'nuovi' | 'avvisa'; setScarica(x); void fai(() => chiama('PATCH', '/api/importa/lavoro', { scarica: x })) }}><option value="nuovi">{SCARICA.nuovi}</option><option value="avvisa">{SCARICA.avvisa}</option></select></label>
-      {!corso && !daFare.length ? <button className="b pieno" disabled={attesa} onClick={() => void fai(() => concludi(somma))}>Concludi</button> : <button className="b pieno" disabled={attesa || !scelte.length} aria-busy={attesa} onClick={() => void invia(scelte)}>{attesa && !conferma ? 'Importo…' : corso ? scelte.length === 1 ? 'Importa la serie pronta' : `Importa le ${scelte.length} pronte` : `Importa ${serie(scelte.length)}`}</button>}</div>
+      {!corso && chiusura(daFare) !== 'no' ? <button className="b pieno" disabled={attesa} onClick={() => void fai(() => concludi(somma))}>{lasciate ? `Concludi senza ${lasciate === 1 ? 'la serie rimasta' : `le ${lasciate} rimaste`}` : 'Concludi'}</button> : <button className="b pieno" disabled={attesa || !sicure.length} aria-busy={conferma === -1} onClick={() => insieme(sicure)}>{conferma === -1 ? 'Importo…' : !sicure.length ? 'Nessuna serie pronta' : sicure.length === 1 ? 'Importa la serie pronta' : `Importa le ${sicure.length} pronte`}</button>}</div>
     {scegliRiga && <ScegliFonti r={scegliRiga} fonti={fonti} nome={nomeDi} chiudi={() => setAperta(null)} cambia={(f) => cambia(scegliRiga.riga, { fonti: f })} />}</>
 }
 
