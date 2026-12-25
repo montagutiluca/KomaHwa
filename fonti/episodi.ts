@@ -21,17 +21,20 @@ export function numeraEpisodi(titoli: string[], posizioni: number[] = titoli.map
 }
 
 const GIORNO = 86_400_000, PROVE = 4, parole = (t: string) => perRicerca(t).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+/** Alcuni indirizzi perdono l'articolo del titolo, altri no: nel confronto non conta. */
+const senzaArticoli = (p: string[]) => { const r = p.filter((x) => !['a', 'an', 'the'].includes(x)); return r.length ? r : p }
 /** Ricerca per i siti che la vietano ai programmi ma pubblicano la mappa delle serie: si aprono solo le poche che somigliano. */
 export function creaMappa({ leggi, slug, serie, ora }: { leggi(): Promise<string>; /** con un gruppo: il riferimento */ slug: RegExp; serie(ref: string): Promise<SerieTrovata>; ora(): number }) {
-  let mappa: { il: number; voci: { ref: string; parole: Set<string>; unita: string }[] } | undefined
+  let mappa: { il: number; voci: { ref: string; parole: Set<string>; unita: string; nuda: string }[] } | undefined
   return async (testo: string): Promise<SerieTrovata[]> => {
-    const q = parole(testo), unita = q.join(''); if (!unita) return []
+    const tutte = parole(testo), unita = tutte.join(''), q = senzaArticoli(tutte), nuda = q.join(''); if (!unita) return []
     if (!mappa || ora() - mappa.il > GIORNO) {
-      const voci = [...new Set([...(await leggi()).matchAll(slug)].map((m) => m[1]!))].map((ref) => { const p = parole(ref); return { ref, parole: new Set(p), unita: p.join('') } })
+      const voci = [...new Set([...(await leggi()).matchAll(slug)].map((m) => m[1]!))].map((ref) => { const p = parole(ref); return { ref, parole: new Set(p), unita: p.join(''), nuda: senzaArticoli(p).join('') } })
       if (!voci.length) throw new ErroreSorgente('formato', 'La mappa del sito non ha il formato previsto')
       mappa = { il: ora(), voci }
     }
-    const simili = mappa.voci.filter((v) => v.unita === unita || q.every((p) => v.parole.has(p))).sort((a, b) => a.unita.length - b.unita.length).slice(0, PROVE), trovate: SerieTrovata[] = []
+    const uguale = (v: { unita: string; nuda: string }) => v.unita === unita ? 2 : v.nuda === nuda ? 1 : 0
+    const simili = mappa.voci.filter((v) => uguale(v) || q.every((p) => v.parole.has(p))).sort((a, b) => uguale(b) - uguale(a) || a.unita.length - b.unita.length).slice(0, PROVE), trovate: SerieTrovata[] = []
     for (const v of simili) try { trovate.push(await serie(v.ref)) } catch (e) { if (!(e instanceof ErroreSorgente) || e.motivo !== 'formato') throw e } // tolta dal sito dopo la mappa
     return trovate
   }

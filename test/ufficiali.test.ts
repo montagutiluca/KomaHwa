@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { numeraEpisodi } from '../fonti/episodi.ts'
 import { creaTapas } from '../fonti/tapas.ts'
+import { creaMappa } from '../fonti/episodi.ts'
 import { catturaTappytoon, creaTappytoon } from '../fonti/tappytoon.ts'
 import { catturaWebtoon, creaWebtoon } from '../fonti/webtoon.ts'
 import { reteFinta } from './aiuti.ts'
@@ -83,4 +84,9 @@ test('Tappytoon: il capitolo aperto si legge solo se la pagina mostra proprio qu
   const p = c.leggi(TAPPY + '<img src="data:image/jpeg;base64,AA">' + img(501, 0) + img(501, 1) + img(501, 1), U); assert.ok(p.tipo === 'capitolo'); assert.equal(p.capitolo.numero, '1'); assert.equal(p.serie.ref, 'umbrella-knight'); assert.equal(p.pagine.length, 2)
   assert.equal(c.leggi(TAPPY + img(777, 0), 'https://www.tappytoon.com/en/chapters/777').tipo, 'altro'); assert.equal(c.leggi(TAPPY, U).tipo, 'altro'); assert.equal(c.leggi(TAPPY, TP).tipo, 'serie')
   const chiuso = c.leggi(TAPPY, 'https://www.tappytoon.com/en/chapters/502'); assert.ok(chiuso.tipo === 'altro' && /pagamento/.test(chiuso.motivo!))
+})
+test('la ricerca dalla mappa non bada agli articoli, che alcuni indirizzi perdono', async () => {
+  const lista = ['gardeners-secret-garden', 'the-kite', 'kite', 'red-kite-club', 'a'], cerca = creaMappa({ leggi: async () => lista.map((x) => `<loc>${x}</loc>`).join(''), slug: /<loc>([\w-]+)<\/loc>/g, ora: () => ORA, serie: async (ref) => ({ sito: 'x', ref, titolo: ref, titoliAlt: [], indirizzo: 'https://x.test/' + ref }) })
+  const di = async (q: string) => (await cerca(q)).map((x) => x.ref)
+  assert.deepEqual(await di("A Gardener's Secret Garden"), ['gardeners-secret-garden']); assert.deepEqual(await di('The Kite'), ['the-kite', 'kite', 'red-kite-club'], 'prima il titolo uguale'); assert.deepEqual(await di('Kite'), ['kite', 'the-kite', 'red-kite-club']); assert.deepEqual(await di('A'), ['a'])
 })
