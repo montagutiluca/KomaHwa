@@ -212,3 +212,9 @@ test('ricerca: un sito in pausa risulta subito con il suo motivo', async (t) => 
   const x = await nuova(t); x.m.giu.add('due'); await x.cerca('prova'); const p = (await x.cerca('prova')).passi; assert.equal(p[0].sito, 'due'); assert.equal(p[0].stato, 'errore'); assert.match(p[0].messaggio, /403/); assert.equal(p.filter((y: any) => y.sito === 'due').length, 1)
   assert.equal((await x.chiedi('GET', '/api/cerca')).stato, 400)
 })
+test('nomi e titolo della serie: si sceglie fra quelli che ha', async (t) => {
+  const x = await nuova(t), id = await x.aggiungi(), s = (await x.chiedi('GET', `/api/serie/${id}`)).j; assert.deepEqual([s.nomi, s.info], [[], null])
+  assert.deepEqual((await x.chiedi('GET', `/api/serie/${id}/nomi`)).j, [{ nome: 'Prova', siti: ['uno'] }, { nome: 'Altro uno', siti: [] }])
+  assert.equal((await x.chiedi('PUT', `/api/serie/${id}/titolo`, { titolo: 'Inventato' })).stato, 400); assert.equal((await x.chiedi('PUT', `/api/serie/${id}/titolo`, { titolo: 'Altro uno' })).stato, 200)
+  const d = (await x.chiedi('GET', `/api/serie/${id}`)).j; assert.deepEqual([d.titolo, d.nomi, d.titoliAlt], ['Altro uno', ['Prova'], ['Prova']]); assert.equal((await x.chiedi('GET', '/api/serie/999/nomi')).stato, 404)
+})

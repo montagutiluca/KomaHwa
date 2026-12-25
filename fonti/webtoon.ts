@@ -2,7 +2,7 @@ import type { SerieTrovata } from '../comune/tipi.ts'
 import { perRicerca } from '../comune/numero.ts'
 import type { Rete } from '../motore/rete.ts'
 import { numeraEpisodi, soloAMano } from './episodi.ts'
-import { attributo, cambiato, decodifica, esige, lettore, primo, testo } from './html.ts'
+import { attributo, cambiato, decodifica, esige, informa, lettore, primo, testo } from './html.ts'
 import type { Cattura, Sorgente } from './tipi.ts'
 
 // Il server delle immagini risponde solo alla pagina del sito: elenchi e uscite si seguono da qui, i capitoli si salvano a mano.
@@ -10,7 +10,7 @@ const SITO = 'https://www.webtoons.com', MOBILE = 'https://m.webtoons.com', GIOR
 const NUMERO = /^\d+$/, riconosci = (u: string) => /^https:\/\/(?:www|m)\.webtoons\.com\/en\/(?!canvas\/|challenge\/)[\w-]+\/[^/?#]+\/(?:list|[^/?#]+\/viewer)\?(?:[^#]*&)?title_no=(\d+)(?:[&#]|$)/.exec(u.trim())?.[1] ?? null
 function serieDa(h: string, ref: string): SerieTrovata | undefined {
   const meta = (p: string) => { const v = primo(h, new RegExp(`<meta property="og:${p}" content="([^"]*)"`)); return v && decodifica(v).trim() }, titolo = meta('title'), indirizzo = decodifica(primo(h, /<link rel="canonical" href="([^"]+)"/) ?? ''), copertina = meta('image')
-  return titolo && riconosci(indirizzo) === ref ? { sito: 'webtoon', ref, titolo, titoliAlt: [], ...(copertina && { copertina }), indirizzo } : undefined
+  return titolo && riconosci(indirizzo) === ref ? { sito: 'webtoon', ref, titolo, titoliAlt: [], ...(copertina && { copertina }), indirizzo, ...informa({ stato: primo(h, /<p class="day_info">(?:\s*<span[^>]*>.*?<\/span>)?(.*?)<\/p>/s), sinossi: primo(h, /<p class="summary">(.*?)<\/p>/s), tag: [primo(h, /<h2 class="genre[^"]*">(.*?)<\/h2>/s)], autori: (primo(h, /<div class="author_area">(.*?)(?:<button|<\/div>)/s) ?? '').split(/\s*[,/]\s*/) }) } : undefined
 }
 export function creaWebtoon(rete: Rete, ora: () => number): Sorgente {
   const domini = ['www.webtoons.com', 'm.webtoons.com', '*.pstatic.net'], leggi = lettore(rete, 'webtoon', domini)

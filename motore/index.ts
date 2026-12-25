@@ -6,7 +6,7 @@ import base from '../fonti/indice.ts'
 import pacco from '../package.json' with { type: 'json' }
 import type { Lingua } from '../comune/tipi.ts'
 import { creaAccesso } from './accesso.ts'
-import { creaAggiornamento } from './aggiornamento.ts'
+import { creaAggiornamento, creaInformazioni } from './aggiornamento.ts'
 import type { Ambiente } from './ambiente.ts'
 import { creaApp, type Api } from './api.ts'
 import { creaCampioni } from './campioni.ts'
@@ -55,13 +55,13 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; im
   const qualita = creaQualita({ db, rete, sorgenti: scaricabili, ora, inPausa: (s) => coda.stato().pause.some((x) => x.sito === s), bloccata: (s, m) => coda.pausa(s, m) })
   const campioni = creaCampioni({ qualita, rete, sorgenti: scaricabili, cartella: join(dati, 'temporanei'), bloccata: (s, m) => coda.pausa(s, m) })
   await campioni.svuota(); await fonti.carica()
-  const aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
+  const informazioni = creaInformazioni({ db, libreria, sorgenti, coda, ora }), aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda, informazioni }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
   const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ aggiorna, db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
   await consegna.svuota()
   const lettura = creaLettura({ db, ora }), importazione = creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, copie: join(dati, 'copie'), file: join(dati, 'importazione.json'), cambiata: () => api?.avvisa('serie') })
   api = creaApp({
     db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), scarti: creaScarti({ db, archivio, coda, ora, manuale: fonti.manuale }), copertine, consegna, importazione,
-    aggiorna, uscite, ora, versione: pacco.version, cartellaArchivio: cartella, nomi: o.ambiente.nomi ?? [], ...(o.ambiente.proxy && { proxy: o.ambiente.proxy }), ...(o.ambiente.nomeHttps && { nomeHttps: o.ambiente.nomeHttps }), ...(o.ambiente.password && { accesso: creaAccesso({ file: join(dati, 'accesso.json'), ora, codice: o.codice ?? ((c) => console.log(`Primo accesso. Codice per creare la password: ${c}`)) }) }), ...(o.web && { web: o.web }), ...(o.gettone && { gettone: o.gettone }),
+    aggiorna, informazioni, uscite, ora, versione: pacco.version, cartellaArchivio: cartella, nomi: o.ambiente.nomi ?? [], ...(o.ambiente.proxy && { proxy: o.ambiente.proxy }), ...(o.ambiente.nomeHttps && { nomeHttps: o.ambiente.nomeHttps }), ...(o.ambiente.password && { accesso: creaAccesso({ file: join(dati, 'accesso.json'), ora, codice: o.codice ?? ((c) => console.log(`Primo accesso. Codice per creare la password: ${c}`)) }) }), ...(o.web && { web: o.web }), ...(o.gettone && { gettone: o.gettone }),
   })
   await api.app.ready()
   // Sorgenti con capitoli già in archivio e mai misurate: salvati a mano prima di questa versione, o libreria ricostruita.

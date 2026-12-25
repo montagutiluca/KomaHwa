@@ -2,6 +2,7 @@ import { LINGUE, type CapitoloTrovato, type Lingua, type SerieTrovata } from '..
 import { numeroPulito } from '../comune/numero.ts'
 import { ErroreSorgente, erroreSorgente } from '../comune/errore.ts'
 import type { Rete } from '../motore/rete.ts'
+import { informa } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const API = 'https://api.mangadex.org', RESOCONTI = 'https://api.mangadex.network/report'
@@ -9,7 +10,7 @@ const MINUTO = 60_000, VALIDITA = 14 * MINUTO, MASSIMO_AL_MINUTO = 40, BLOCCO = 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 type Testi = Record<string, string>
 type Relazione = { type: string; attributes?: { name?: string; fileName?: string } }
-type Manga = { id: string; attributes: { title: Testi; altTitles: Testi[] }; relationships: Relazione[] }
+type Manga = { id: string; attributes: { title: Testi; altTitles: Testi[]; description?: Testi; status?: string; year?: number | null; originalLanguage?: string; tags?: { attributes: { name: Testi } }[] }; relationships: Relazione[] }
 type Capitolo = { id: string; attributes: { chapter: string | null; title: string | null; externalUrl: string | null; isUnavailable?: boolean; pages: number; translatedLanguage: string; readableAt: string }; relationships: Relazione[] }
 type Nodo = { il: number; base: string; hash: string; file: string[] }
 
@@ -77,7 +78,11 @@ export function creaMangaDex(rete: Rete, o: { ora(): number; attendi(ms: number)
       const q = new URLSearchParams({ title: testo, limit: '10', 'includes[]': 'cover_art' })
       return (await api<{ data: Manga[] }>('/manga?' + q, (v) => Array.isArray(v.data))).data.map(trovata)
     },
-    async serie(ref) { controlla(ref); return trovata((await api<{ data: Manga }>(`/manga/${ref}?includes[]=cover_art`, (v) => v.data?.attributes)).data) },
+    async serie(ref) {
+      controlla(ref)
+      const m = (await api<{ data: Manga }>(`/manga/${ref}?includes[]=cover_art&includes[]=author&includes[]=artist`, (v) => v.data?.attributes)).data, a = m.attributes
+      return { ...trovata(m), ...informa({ stato: a.status, sinossi: a.description?.en ?? a.description?.it, tag: a.tags?.map((t) => t.attributes.name.en) ?? [], tipo: a.originalLanguage, anno: a.year, autori: m.relationships.filter((r) => r.type === 'author' || r.type === 'artist').map((r) => r.attributes?.name) }) }
+    },
     async capitoli(ref) {
       controlla(ref)
       const tutti: CapitoloTrovato[] = []

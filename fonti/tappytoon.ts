@@ -1,7 +1,7 @@
 import type { CapitoloTrovato, SerieTrovata } from '../comune/tipi.ts'
 import type { Rete } from '../motore/rete.ts'
 import { creaMappa, numeraEpisodi, soloAMano } from './episodi.ts'
-import { attributo, cambiato, esige, lettore, primo } from './html.ts'
+import { attributo, cambiato, esige, informa, lettore, primo } from './html.ts'
 import type { Cattura, Sorgente } from './tipi.ts'
 
 // La pagina porta i propri dati, ma solo per i primi capitoli; le immagini compaiono solo nella pagina aperta.
@@ -13,7 +13,8 @@ function dati(h: string): { id: number; serie: SerieTrovata; capitoli: CapitoloT
     const { comics, chapters = {} } = JSON.parse(primo(h, /<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s) ?? '').props.initialState.entities as { comics: Record<string, any>; chapters?: Record<string, Capitolo> }
     return Object.values(comics).filter((c) => c.category === 'comic' && c.locale === 'en' && SLUG.test(c.slug) && c.title).map((c) => {
       const mie = Object.values(chapters).filter((x) => x.comicId === c.id && x.isPublished && x.isAccessible).sort((a, b) => a.order - b.order), n = numeraEpisodi(mie.map((x) => x.title), mie.map((x) => x.order + 1))
-      return { id: c.id, serie: { sito: 'tappytoon', ref: c.slug, titolo: c.title.trim(), titoliAlt: [], ...(c.coverImageUrl && { copertina: c.coverImageUrl }), indirizzo: `${SITO}/en/book/${c.slug}` },
+      return { id: c.id, serie: { sito: 'tappytoon', ref: c.slug, titolo: c.title.trim(), titoliAlt: [], ...(c.coverImageUrl && { copertina: c.coverImageUrl }), indirizzo: `${SITO}/en/book/${c.slug}`,
+        ...informa({ stato: c.isCompleted === true ? 'completed' : c.isHiatus === true ? 'hiatus' : c.isCompleted === false ? 'ongoing' : '', sinossi: c.longDescription || c.synopsis || c.description, tag: c.genres?.map((g: { name: string }) => g.name), autori: c.authors?.map((a: { name: string }) => a.name) }) },
         capitoli: mie.map((x, i) => { const il = Date.parse(x.willAccessibleAt ?? ''); return { ref: String(x.id), numero: n[i]!, titolo: x.title, ...(il > 0 && { uscitoIl: il }), indirizzo: `${SITO}/en/chapters/${x.id}`, accesso: x.isFree ? 'libero' : 'pagamento' } }) }
     })
   } catch { return [] }

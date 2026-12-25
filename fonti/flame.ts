@@ -2,10 +2,11 @@ import type { SerieTrovata } from '../comune/tipi.ts'
 import { numeroPulito, perRicerca } from '../comune/numero.ts'
 import { ErroreSorgente } from '../comune/errore.ts'
 import type { Rete } from '../motore/rete.ts'
+import { informa } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const SITO = 'https://flamecomics.xyz', CDN = 'https://cdn.flamecomics.xyz/uploads/images/series', ORA = 3600_000
-type Serie = { series_id: number; title: string; altTitles?: string[]; cover?: string }
+type Serie = { series_id: number; title: string; altTitles?: string[]; cover?: string; description?: string; type?: string; tags?: string[]; author?: string[]; artist?: string[]; year?: number; status?: string }
 type Capitolo = { chapter: string; title?: string; token: string; release_date: number; notice?: number; draft?: number }
 type Immagine = { name: string; width: number; height: number }
 
@@ -44,7 +45,8 @@ export function creaFlame(rete: Rete, ora: () => number): Sorgente {
     },
     async serie(ref) {
       controlla(ref, /^\d+$/)
-      return trovata(await dati<Serie>('/series/' + ref, 'series', (v) => typeof v?.title === 'string'))
+      const s = await dati<Serie>('/series/' + ref, 'series', (v) => typeof v?.title === 'string'), elenco = (v: unknown) => Array.isArray(v) ? v as string[] : []
+      return { ...trovata(s), ...informa({ stato: s.status, sinossi: s.description, tag: elenco(s.tags), tipo: s.type, anno: s.year, autori: [...elenco(s.author), ...elenco(s.artist)] }) }
     },
     async capitoli(ref) {
       controlla(ref, /^\d+$/)

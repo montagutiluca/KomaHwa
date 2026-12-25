@@ -1,5 +1,6 @@
 import { ErroreSorgente } from '../comune/errore.ts'
 import { numeroPulito } from '../comune/numero.ts'
+import type { InfoSerie } from '../comune/tipi.ts'
 import type { Limiti, Rete } from '../motore/rete.ts'
 
 // Attrezzi comuni alle fonti che leggono pagine HTML.
@@ -41,6 +42,21 @@ export function jsonDa(s: string, da: number): unknown {
     else if ((c === '}' || c === ']') && --livello === 0) { try { return JSON.parse(s.slice(da, i + 1)) } catch { return undefined } }
   }
   return undefined
+}
+
+const STATI: [RegExp, NonNullable<InfoSerie['pubblicazione']>][] = [[/hiatus|hold|pause/i, 'pausa'], [/cancel|drop|discontinu|abandon/i, 'interrotta'], [/complet|finish|ended/i, 'completa'], [/ongoing|releasing|publishing|^every|^up/i, 'corso']]
+const TIPI: Record<string, string> = { manga: 'Manga', manhwa: 'Manhwa', manwha: 'Manhwa', manhua: 'Manhua', webtoon: 'Webtoon', ko: 'Manhwa', ja: 'Manga', zh: 'Manhua', 'zh-hk': 'Manhua' }
+/** Testo su più righe, senza HTML né segni di formattazione. */
+function disteso(h: string): string {
+  const t = decodifica(h.replace(/\s*<br\s*\/?>\s*/gi, '\n').replace(/<\/(?:p|div|li)>\s*/gi, '\n\n').replace(/<[^>]*>/g, '')), corpo = t.split(/^\s*(?:-{3,}|_{3,}|\*{3,})\s*$/m) // sotto la riga MangaDex mette i collegamenti
+  return (corpo.find((x) => x.trim()) ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/(\*{1,3}|_{2,3})(?=\S)(.+?)\1/g, '$2').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 5000)
+}
+/** Le informazioni come le scrive un sito, ripulite. Vuoto se non dice nulla. */
+export function informa(x: { stato?: string | null | undefined; sinossi?: string | null | undefined; tag?: (string | null | undefined)[]; tipo?: string | null | undefined; anno?: number | string | null | undefined; autori?: (string | null | undefined)[] }): { info?: InfoSerie } {
+  const elenco = (v: (string | null | undefined)[] = [], buono: (s: string) => boolean) => v.map((s) => testo(s ?? '')).filter((s) => /\p{L}/u.test(s) && s.length <= 80 && buono(s)).filter((s, i, t) => t.findIndex((x) => x.toLowerCase() === s.toLowerCase()) === i).slice(0, 60)
+  const pubblicazione = STATI.find(([re]) => re.test(testo(x.stato ?? '')))?.[1], sinossi = disteso(x.sinossi ?? ''), tag = elenco(x.tag, (s) => !(s.toLowerCase() in TIPI)), autori = elenco(x.autori, (s) => !/^(?:updating|unknown|n\/?a|none)$/i.test(s)), tipo = TIPI[testo(x.tipo ?? '').toLowerCase()], anno = Number(x.anno)
+  const info: InfoSerie = { ...(pubblicazione && { pubblicazione }), ...(sinossi && { sinossi }), ...(tag.length && { tag }), ...(tipo && { tipo }), ...(anno >= 1900 && anno <= 2100 && { anno }), ...(autori.length && { autori }) }
+  return Object.keys(info).length ? { info } : {}
 }
 
 export const cambiato = (nome: string) => new ErroreSorgente('formato', `La pagina di ${nome} non ha il formato previsto`)

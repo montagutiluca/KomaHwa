@@ -16,7 +16,8 @@ test('Flame riconosce gli indirizzi delle serie', () => {
   for (const x of ['https://altro.test/series/512', 'https://flamecomics.xyz/browse', 'ciao']) assert.equal(f.riconosci(x), null)
 })
 test('Flame: serie con titoli alternativi e copertina', async () => {
-  assert.deepEqual(await nuova().f.serie('512'), { sito: 'flame', ref: '512', titolo: 'The King of Kites Who Returned to Floor 2', titoliAlt: ['2층으로 돌아온 연의 왕', 'The Kite King who Went Back to Floor 2', 'Kite King Returned to Floor 2'], copertina: 'https://cdn.flamecomics.xyz/uploads/images/series/512/thumbnail.webp', indirizzo: 'https://flamecomics.xyz/series/512' })
+  const { info, ...s } = await nuova().f.serie('512'); assert.equal(info?.pubblicazione, 'corso')
+  assert.deepEqual(s, { sito: 'flame', ref: '512', titolo: 'The King of Kites Who Returned to Floor 2', titoliAlt: ['2층으로 돌아온 연의 왕', 'The Kite King who Went Back to Floor 2', 'Kite King Returned to Floor 2'], copertina: 'https://cdn.flamecomics.xyz/uploads/images/series/512/thumbnail.webp', indirizzo: 'https://flamecomics.xyz/series/512' })
 })
 test('Flame: capitoli con numero pulito e data in millisecondi', async () => {
   const c = await nuova().f.capitoli('512')

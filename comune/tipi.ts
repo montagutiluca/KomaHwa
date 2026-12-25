@@ -14,7 +14,9 @@ export type Segmento = { pagina: number; da: number; a: number }
 /** Una parte tolta: `pagina` è la posizione in `pagine`, `da` e `a` sono pixel originali. */
 export type TaglioSalvato = { pagina: number; da: number; a: number }
 
-export type SerieTrovata = { sito: Sito; ref: string; titolo: string; titoliAlt: string[]; copertina?: string; /** la copertina in piccolo, per gli elenchi */ miniatura?: string; indirizzo: string }
+/** Cosa dice una fonte della serie, oltre ai capitoli. I testi sono nella lingua del sito, quasi sempre inglese. */
+export type InfoSerie = { pubblicazione?: 'corso' | 'completa' | 'pausa' | 'interrotta'; sinossi?: string; tag?: string[]; /** Manga, Manhwa, Manhua… */ tipo?: string; anno?: number; autori?: string[] }
+export type SerieTrovata = { sito: Sito; ref: string; titolo: string; titoliAlt: string[]; copertina?: string; /** la copertina in piccolo, per gli elenchi */ miniatura?: string; indirizzo: string; info?: InfoSerie }
 export type CapitoloTrovato = { ref: string; numero: string; titolo?: string; gruppo?: string; uscitoIl?: number; indirizzo: string; lingua?: Lingua; accesso?: Accesso }
 export type PaginaRemota = { url: string; larghezza?: number; altezza?: number }
 /** Punto di lettura: `pagina` parte da 0, `frazione` è 0..1 sull'altezza originale della pagina. */

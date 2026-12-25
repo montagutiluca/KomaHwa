@@ -1,11 +1,11 @@
 import type { CapitoloTrovato, SerieTrovata } from '../comune/tipi.ts'
 import { numeroPulito } from '../comune/numero.ts'
 import type { Rete } from '../motore/rete.ts'
-import { aPagamento, assoluto, cambiato, esige, jsonDa, leggiNumero, lettore, protette } from './html.ts'
+import { aPagamento, assoluto, cambiato, esige, informa, jsonDa, leggiNumero, lettore, protette } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const SITO = 'https://drakecomic.net', SLUG = /^[\w-]+$/, MEZZORA = 30 * 60_000
-type Serie = { title: string; slug: string; urlSlug?: string; altTitle?: string | null; originalTitle?: string | null; aliases?: string[]; coverImage?: string | null; type?: string; chapterCount?: number }
+type Serie = { title: string; slug: string; urlSlug?: string; altTitle?: string | null; originalTitle?: string | null; aliases?: string[]; coverImage?: string | null; type?: string; chapterCount?: number; description?: string | null; status?: string; genres?: { name: string }[]; tags?: { name: string }[] }
 type Capitolo = { number: number; title?: string | null; isLocked?: boolean; hasAccess?: boolean; publishedAt?: string }
 type Pagina = { imageUrl?: string | null; width?: number; height?: number; isEncrypted?: boolean; isRedacted?: boolean; hasFragments?: boolean; hasStrips?: boolean; kind?: string }
 
@@ -36,7 +36,7 @@ export function creaDrake(rete: Rete): Sorgente {
       esige('Drake', ref, SLUG)
       const s = valore<Serie>(await dati('/series/comic/' + ref), 'series', diSerie)
       if (!s) throw cambiato('Drake')
-      return trovata(s)
+      return { ...trovata(s), ...informa({ stato: s.status, sinossi: s.description, tag: [...s.genres ?? [], ...s.tags ?? []].map((t) => t.name), tipo: s.type }) }
     },
     async capitoli(ref) {
       esige('Drake', ref, SLUG)

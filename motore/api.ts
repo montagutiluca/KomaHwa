@@ -8,8 +8,9 @@ import type { DatabaseSync } from 'node:sqlite'
 import statici from '@fastify/static'
 import fastify, { type FastifyInstance } from 'fastify'
 import { erroreSorgente, ErroreUtente } from '../comune/errore.ts'
+import { unisciInfo } from '../comune/info.ts'
 import { numeroPulito } from '../comune/numero.ts'
-import { LINGUE, type CapitoloTrovato, type Lingua, type Posizione, type Punto, type SerieTrovata, type Sito } from '../comune/tipi.ts'
+import { LINGUE, type CapitoloTrovato, type InfoSerie, type Lingua, type Posizione, type Punto, type SerieTrovata, type Sito } from '../comune/tipi.ts'
 import { ErroreAccesso, TESTATA, type Accesso } from './accesso.ts'
 import { conPausa, fallito, type ErroreSito } from './aggiornamento.ts'
 import { transazione } from './db.ts'
@@ -25,14 +26,14 @@ import { AUTOMATICHE, type Automatica } from '../comune/scelta-fonte.ts'
 import type { Importazione, Voce } from './importa.ts'
 import type { Lettura } from './lettura.ts'
 import { cercaPassi, type Passo } from './ricerca.ts'
-import { chiaveTitolo, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
+import { chiaveTitolo, nomiDiversi, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
 import type { Qualita } from './qualita.ts'
 import type { Tagli } from './tagli.ts'
 import type { Uscite } from './uscite.ts'
 
 export type Parti = {
   db: DatabaseSync; archivio: Archivio; coda: Coda; libreria: Libreria; fonti: Fonti; qualita: Qualita; campioni: ProveVisive; tagli: Tagli; lettura: Lettura; doppie: Doppie; scarti: Scarti; copertine: Copertine; consegna: Consegna; importazione: Importazione
-  aggiorna(serie: number): Promise<{ nuovi: number[]; errori: ErroreSito[] }>; uscite: Uscite
+  aggiorna(serie: number): Promise<{ nuovi: number[]; errori: ErroreSito[] }>; /** nome, sinossi e tag dalle sorgenti, se mancano o sono vecchi */ informazioni(serie: number): Promise<boolean>; uscite: Uscite
   ora(): number; versione: string; cartellaArchivio: string
   /** Nomi con cui l'app può essere aperta, oltre a questo computer. */
   nomi: string[]
@@ -174,7 +175,7 @@ export function creaApp(p: Parti): Api {
   app.post<{ Body: { sorgenti: Rif[]; scarica: ModoScarica; lingue: Lingua[] } }>('/api/serie', { schema: { body: oggetto({ sorgenti, scarica, lingue }) } }, async (r) => {
     if (new Set(r.body.sorgenti.map((x) => x.sito)).size < r.body.sorgenti.length) throw new ErroreUtente('Per ogni sito si può scegliere una sola voce')
     const lette = await Promise.all(r.body.sorgenti.map(leggi))
-    const n = transazione(db, () => { const id = libreria.aggiungi(lette[0]!.serie, r.body.scarica, r.body.lingue); for (const x of lette.slice(1)) libreria.collega(id, x.serie); return id })
+    const n = transazione(db, () => { const id = libreria.aggiungi(lette[0]!.serie, r.body.scarica, r.body.lingue); for (const x of lette.slice(1)) libreria.collega(id, x.serie); for (const x of lette) libreria.completa(id, x.serie); return id })
     libreria.aggiorna(n, lette.map((x) => ({ sito: x.serie.sito, capitoli: x.capitoli }))); avvisa('serie')
     if (lette.length > 1) confrontaInSottofondo(n)
     return { id: n }
@@ -182,8 +183,12 @@ export function creaApp(p: Parti): Api {
   app.get<{ Params: { id: number } }>('/api/serie/:id', { schema: conId }, async (r) => {
     const s = serieO404(r.params.id), n = r.params.id, info = new Map(fonti.elenco().map((f) => [f.id, f])), pause = new Map(coda.stato().pause.map((x) => [x.sito, x.motivo]))
     const copie = Map.groupBy(db.prepare(`SELECT k.id, k.capitolo, k.sito, k.gruppo, k.lingua, k.accesso, k.stato, k.indirizzo, q.errore FROM copia k JOIN capitolo c ON c.id = k.capitolo LEFT JOIN coda q ON q.copia = k.id WHERE c.serie = ? ORDER BY k.id`).all(n), (k) => k.capitolo)
+    // La prima volta che si apre, le informazioni che mancano arrivano da sole.
+    p.informazioni(n).then((x) => { if (x) avvisa('serie') }).catch((e) => console.error('Informazioni della serie:', e))
+    const dette = db.prepare('SELECT sito, titolo, info FROM collegamento WHERE serie = ? ORDER BY ordine').all(n), nomi = nomiDiversi(String(s.titolo), dette.flatMap((l) => l.titolo === null ? [] : [String(l.titolo)]))
+    const unite = unisciInfo(dette.filter((l) => l.info !== null).map((l) => ({ nome: info.get(String(l.sito))?.nome ?? String(l.sito), info: JSON.parse(String(l.info)) as InfoSerie })))
     return {
-      ...s, titoliAlt: JSON.parse(String(s.titoliAlt)), etichette: JSON.parse(String(s.etichette)), lingue: JSON.parse(String(s.lingue)),
+      ...s, info: unite, nomi, titoliAlt: JSON.parse(String(s.titoliAlt)), etichette: JSON.parse(String(s.etichette)), lingue: JSON.parse(String(s.lingue)),
       byte: db.prepare('SELECT coalesce(sum(p.byte), 0) n FROM pagina p JOIN copia k ON k.id = p.copia JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ?').get(n)!.n,
       collegamenti: db.prepare('SELECT sito, indirizzo, aggiornatoIl FROM collegamento WHERE serie = ? ORDER BY ordine').all(n).map((l) => { const f = info.get(String(l.sito)); return { ...l, nome: f?.nome ?? l.sito, modo: f?.modo ?? 'tolta', ...(pause.has(String(l.sito)) && { pausa: pause.get(String(l.sito)) }) } }),
       piattaforme: libreria.piattaforme(n), qualita: qualita.esiti(n), riprendi: lettura.riprendi(n),
@@ -197,6 +202,11 @@ export function creaApp(p: Parti): Api {
     for (const [k, v] of Object.entries(r.body)) db.prepare(`UPDATE serie SET ${k} = ? WHERE id = ?`).run(Array.isArray(v) ? JSON.stringify(v) : v, r.params.id) // k viene dallo schema
     avvisa('serie'); return { ok: true }
   })
+  app.get<{ Params: { id: number } }>('/api/serie/:id/nomi', { schema: conId }, async (r) => {
+    const s = serieO404(r.params.id), usati = db.prepare('SELECT sito, titolo FROM collegamento WHERE serie = ? AND titolo IS NOT NULL ORDER BY ordine').all(r.params.id)
+    return [...new Set([String(s.titolo), ...usati.map((l) => String(l.titolo)), ...JSON.parse(String(s.titoliAlt)) as string[]])].map((nome) => ({ nome, siti: usati.filter((l) => l.titolo === nome).map((l) => l.sito) }))
+  })
+  app.put<{ Params: { id: number }; Body: { titolo: string } }>('/api/serie/:id/titolo', { schema: { ...conId, body: oggetto({ titolo: { type: 'string', minLength: 1, maxLength: 1000 } }) } }, async (r) => { serieO404(r.params.id); libreria.scegliTitolo(r.params.id, r.body.titolo); avvisa('serie'); return { ok: true } })
   app.delete<{ Params: { id: number }; Querystring: { file: 'tieni' | 'cestina' } }>('/api/serie/:id', { schema: { ...conId, querystring: oggetto({ file: { enum: ['tieni', 'cestina'] } }) } }, async (r) => {
     const s = serieO404(r.params.id)
     if (r.query.file === 'cestina' && s.cartella) await archivio.cestina(String(s.cartella)) // prima i file: se l'archivio manca non si perde nulla
@@ -234,7 +244,7 @@ export function creaApp(p: Parti): Api {
   }
   app.post<{ Params: { id: number }; Body: { sito: Sito; ref: string } }>('/api/serie/:id/collegamenti', { schema: { ...conId, body: oggetto(corpoSerie) } }, async (r) => {
     serieO404(r.params.id); const { serie, capitoli } = await leggi(r.body)
-    libreria.collega(r.params.id, serie); libreria.aggiornaCapitoli(r.params.id, r.body.sito, capitoli); avvisa('serie')
+    libreria.collega(r.params.id, serie); libreria.completa(r.params.id, serie); libreria.aggiornaCapitoli(r.params.id, r.body.sito, capitoli); avvisa('serie')
     confrontaInSottofondo(r.params.id)
     return { ok: true }
   })

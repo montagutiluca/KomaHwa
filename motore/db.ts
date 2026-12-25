@@ -54,6 +54,8 @@ CREATE UNIQUE INDEX collegamento_sito ON collegamento (serie, sito)`,
 'ALTER TABLE serie ADD COLUMN lettoFino REAL; ALTER TABLE serie ADD COLUMN lettoFinoIl INTEGER',
 // 6: capitoli scartati, per esempio gli avvisi del gruppo: non si scaricano e non contano da nessuna parte
 'ALTER TABLE capitolo ADD COLUMN scartatoIl INTEGER',
+// 7: come ogni sito chiama la serie e cosa ne dice (JSON di InfoSerie)
+'ALTER TABLE collegamento ADD COLUMN titolo TEXT; ALTER TABLE collegamento ADD COLUMN info TEXT; ALTER TABLE collegamento ADD COLUMN infoIl INTEGER',
 ]
 
 export function apriDb(file: string): DatabaseSync {

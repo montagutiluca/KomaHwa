@@ -1,6 +1,6 @@
 import type { CapitoloTrovato, SerieTrovata } from '../comune/tipi.ts'
 import { numeroPulito } from '../comune/numero.ts'
-import { decodifica } from './html.ts'
+import { decodifica, informa } from './html.ts'
 import type { Cattura } from './tipi.ts'
 
 const SITO = 'https://asurascans.com'
@@ -45,7 +45,7 @@ export const creaAsura = (ora: () => number): Cattura => ({
     const s = dati(html, 'DescriptionModal'), l = dati(html, 'ChapterListReact')
     if (typeof s?.title !== 'string' || !Array.isArray(l?.chapters)) return { tipo: 'altro' }
     return {
-      tipo: 'serie', serie: serie(s.title, s.coverUrl, s.alternativeTitles),
+      tipo: 'serie', serie: { ...serie(s.title, s.coverUrl, s.alternativeTitles), ...informa({ stato: s.status, sinossi: s.description, tag: Array.isArray(s.genres) ? s.genres.map((g: { name?: string }) => g?.name) : [], tipo: s.type, autori: [s.author, s.artist] }) },
       capitoli: (l.chapters as Voce[]).filter((c) => typeof c?.number === 'number').map((c) => ({ ...capitolo(numeroPulito(c.number)), ...data(c.published_at), accesso: c.is_premium || Date.parse(c.early_access_until ?? '') > ora() ? 'pagamento' : 'libero' })),
     }
   },

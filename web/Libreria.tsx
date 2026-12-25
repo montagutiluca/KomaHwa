@@ -4,6 +4,7 @@ import { Aggiungi } from './Aggiungi.tsx'
 import { ImportazioneAperta } from './Importa.tsx'
 import { chiama, useDati, type StatoFonti } from './api.ts'
 import { A, Copertina, Errore, Ic, Marchio, Ossa, quando, useAvviso, useAzione, vai } from './base.tsx'
+import { BottoneNomi, IconeFonti } from './Nomi.tsx'
 import { filtra, inIndirizzo, ORDINI, SENZA_SORGENTE, STATI, votoScritto, VUOTO, type Filtro } from './filtri.ts'
 
 const Koma = ({ s }: { s: RigaLibreria }) => s.daLeggere > 0 && <div className="koma" role="img" aria-label={`${s.daLeggere} da leggere, ${s.pronti} nell’archivio`}>{Array.from({ length: Math.min(s.daLeggere, 9) }, (_, i) => <i key={i} className={i < s.pronti ? 'p' : ''} />)}{s.daLeggere > 9 && <span>+{s.daLeggere - 9}</span>}</div>
@@ -55,7 +56,7 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
     {!dati ? !errore && <Ossa /> : !righe.length ? <div className="vuoto"><h2>Nessuna serie trovata</h2><p>Prova con un altro titolo, anche alternativo, o togli i filtri.</p><button className="b bordo" onClick={() => vai('/' + inIndirizzo({ ...VUOTO, stato: 'tutte', griglia: filtro.griglia }), true)}>Mostra tutte le serie</button></div>
       : filtro.griglia ? <ul className="griglia">{righe.map((s) => <li key={s.id}><A href={`/serie/${s.id}`}><span className="cop"><Copertina s={s} /></span><span className="tit">{s.titolo}</span></A><div className="sec"><Avanzamento s={s} /></div><Koma s={s} /></li>)}</ul>
       : <div className={`elenco ${scegli ? 'scegliendo' : ''}`}><ul>{righe.map((s) => <li key={s.id} className={`riga ${scelti.has(s.id) ? 'scelta' : ''}`}>{casella(s)}<A className="cop" href={`/serie/${s.id}`} tabIndex={-1} aria-hidden="true"><Copertina s={s} /></A>
-        <div><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><div className="sec">{s.siti.map(nome).join(', ') || 'Senza sorgente'}{s.uscitoIl !== undefined && ` · Uscito ${quando(s.uscitoIl)}`}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${votoScritto(s.voto)}`}><Ic n="stella" />{votoScritto(s.voto)}</span>}</div>
+        <div className="testi-r"><div className="tit-r"><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}<div className="fonti-q">{s.siti.length > 0 ? <IconeFonti siti={s.siti} fonti={fonti?.fonti ?? []} /> : <span className="sec">Senza sorgente</span>}{s.uscitoIl !== undefined && <span className="sec">Uscito {quando(s.uscitoIl)}</span>}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${votoScritto(s.voto)}`}><Ic n="stella" />{votoScritto(s.voto)}</span>}</div>
         <div className="cap"><Avanzamento s={s} /><Koma s={s} /></div><Azione s={s} /></li>)}</ul></div>}
     {visibili.length > 0 && <div className="barra-scelta" role="toolbar" aria-label="Azioni sulle serie scelte"><b>{visibili.length} {visibili.length === 1 ? 'scelta' : 'scelte'}</b>
       <button className="b" disabled={attesa} aria-label="Cerca nuovi capitoli" onClick={aggiorna}><Ic n="riprova" /><span>Cerca nuovi capitoli</span></button>

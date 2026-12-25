@@ -1,6 +1,6 @@
 import type { CapitoloTrovato } from '../comune/tipi.ts'
 import type { Rete } from '../motore/rete.ts'
-import { aPagamento, assoluto, attributo, cambiato, esige, inTesto, jsonDa, leggiData, leggiNumero, lettore, primo, senzaMisura, testo } from './html.ts'
+import { aPagamento, assoluto, attributo, cambiato, esige, informa, inTesto, jsonDa, leggiData, leggiNumero, lettore, primo, senzaMisura, testo } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const SLUG = /^[\w%-][\w%.-]*$/
@@ -24,7 +24,9 @@ export function creaMangaReader(rete: Rete, ora: () => number, { sito, base }: {
       esige(nome, ref, SLUG)
       const h = await leggi(`${radice}${ref}/`), titolo = testo(primo(h, /<h1 class="entry-title"[^>]*>(.*?)<\/h1>/s) ?? ''), i = attributo(primo(h, /<div class="thumb"[^>]*>\s*(<img[^>]*>)/s) ?? '', 'src')
       if (!titolo) throw cambiato(nome)
-      return { sito, ref, titolo, titoliAlt: [...new Set(testo(primo(h, /<div class="desktop-titles">(.*?)<\/div>/s) ?? '').split(/\s*\|\s*/).filter((x) => x && x !== titolo))], ...(i && { copertina: assoluto(i, base) }), indirizzo: `${radice}${ref}/` }
+      const voce = (n: string) => primo(h, new RegExp(`<h1>\\s*${n}\\s*</h1>\\s*<i>(.*?)</i>`, 's'))
+      return { sito, ref, titolo, titoliAlt: [...new Set(testo(primo(h, /<div class="desktop-titles">(.*?)<\/div>/s) ?? '').split(/\s*\|\s*/).filter((x) => x && x !== titolo))], ...(i && { copertina: assoluto(i, base) }), indirizzo: `${radice}${ref}/`,
+        ...informa({ stato: voce('Status'), sinossi: primo(h, /itemprop="description"[^>]*>(.*?)<\/div>/s), tag: [...(primo(h, /<span class="mgen">(.*?)<\/span>/s) ?? '').matchAll(/<a\b[^>]*>(.*?)<\/a>/gs)].map((m) => m[1]), tipo: voce('Type'), anno: voce('Released'), autori: [voce('Author'), voce('Artist')] }) }
     },
     async capitoli(ref) {
       esige(nome, ref, SLUG)

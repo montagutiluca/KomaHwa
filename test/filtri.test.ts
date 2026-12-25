@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { capitoloVicino, cercaCapitolo, daIndirizzo, filtra, fontiInOrdine, inIndirizzo, SENZA_SORGENTE, statoCapitolo, VUOTO, type Filtro } from '../web/filtri.ts'
 import type { RigaLibreria } from '../motore/libreria.ts'
 
-const R = (id: number, titolo: string, x: Partial<RigaLibreria> = {}): RigaLibreria => ({ id, titolo, titoliAlt: [], stato: 'lettura', etichette: [], siti: ['flame'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0, ...x })
+const R = (id: number, titolo: string, x: Partial<RigaLibreria> = {}): RigaLibreria => ({ id, titolo, titoliAlt: [], nomi: [], stato: 'lettura', etichette: [], siti: ['flame'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0, ...x })
 const RIGHE = [R(1, 'Zèta', { titoliAlt: ['Thunderous Gardener'], uscitoIl: 5, daLeggere: 1 }), R(2, 'Alfa', { siti: ['drake'], voto: 9, etichette: ['Azione', 'Torre'], lettoIl: 3, daLeggere: 4, pronti: 2 }), R(3, 'Beta 10', { stato: 'pausa' }), R(4, 'Beta 9', { stato: 'pausa', uscitoIl: 9 })]
 const f = (x: Partial<Filtro>) => filtra(RIGHE, { ...VUOTO, ...x }).map((r) => r.id)
 
@@ -30,7 +30,7 @@ test('a pari stato si mostra la sorgente che userebbe il motore: quella scelta, 
   assert.equal(statoCapitolo([k('a'), k('b')], ['en'], ['b', 'a']).copia!.sito, 'b'); assert.equal(statoCapitolo([k('a', 'archiviata'), k('b')], ['en'], ['b', 'a']).copia!.sito, 'a')
 })
 test('le serie senza sorgente si trovano con il loro filtro', () => {
-  const r = [{ id: 1, titolo: 'A', titoliAlt: [], stato: 'lettura', etichette: [], siti: [], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }, { id: 2, titolo: 'B', titoliAlt: [], stato: 'lettura', etichette: [], siti: ['uno'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }] as RigaLibreria[]
+  const r = [{ id: 1, titolo: 'A', titoliAlt: [], nomi: [], stato: 'lettura', etichette: [], siti: [], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }, { id: 2, titolo: 'B', titoliAlt: [], nomi: [], stato: 'lettura', etichette: [], siti: ['uno'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }] as RigaLibreria[]
   assert.deepEqual(filtra(r, { ...VUOTO, sito: SENZA_SORGENTE }).map((x) => x.id), [1]); assert.deepEqual(filtra(r, VUOTO).length, 2)
 })
 test('cerca un capitolo: prima quello esatto, poi i suoi decimali, poi i numeri che cominciano così', () => {

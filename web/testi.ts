@@ -9,3 +9,10 @@ export const quantiCapitoli = (p: { totale: number; ultimo?: string } | undefine
 
 /** I capitoli con più copie salvate nella stessa lingua. */
 export const quantiDoppi = (c: { copie: { lingua: string; stato: string }[] }[]) => c.filter(({ copie }) => { const l = copie.filter((k) => k.stato === 'archiviata').map((k) => k.lingua); return new Set(l).size < l.length }).length
+
+/** Le pagine a gruppi: `pagina` è la prima del gruppo, `nome` va dal suo primo capitolo all'ultimo. */
+export const gruppiPagine = (numeri: string[], perPagina: number, salto: number) => Array.from({ length: Math.ceil(numeri.length / (perPagina * salto)) }, (_, i) => { const n = perPagina * salto, g = numeri.slice(i * n, (i + 1) * n); return { pagina: i * salto, nome: g.length > 1 ? `${g[0]}–${g.at(-1)}` : g[0]! } })
+
+const TAG: Record<string, string> = { action: 'Azione', adventure: 'Avventura', comedy: 'Commedia', drama: 'Drammatico', fantasy: 'Fantasy', 'full color': 'A colori', historical: 'Storico', horror: 'Horror', 'long strip': 'Formato verticale', magic: 'Magia', 'martial arts': 'Arti marziali', military: 'Militare', monsters: 'Mostri', murim: 'Murim', music: 'Musica', mystery: 'Mistero', philosophical: 'Filosofico', police: 'Polizia', psychological: 'Psicologico', reincarnation: 'Reincarnazione', regression: 'Regressione', revenge: 'Vendetta', romance: 'Sentimentale', 'school life': 'Vita scolastica', 'sci-fi': 'Fantascienza', 'slice of life': 'Vita quotidiana', sports: 'Sport', supernatural: 'Soprannaturale', survival: 'Sopravvivenza', thriller: 'Thriller', 'time travel': 'Viaggi nel tempo', tragedy: 'Tragedia', 'video games': 'Videogiochi', 'award winning': 'Premiato', adaptation: 'Adattamento', animals: 'Animali', cooking: 'Cucina', demons: 'Demoni', ghosts: 'Fantasmi', medical: 'Medico', superhero: 'Supereroi', villainess: 'Cattiva protagonista' }
+/** I generi più comuni in italiano; gli altri restano come li scrive il sito. */
+export const nomeTag = (t: string) => TAG[t.toLowerCase()] ?? t

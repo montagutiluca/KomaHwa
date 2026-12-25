@@ -56,8 +56,8 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
   function inLibreria(s: SerieTrovata): number {
     const { serie, simile } = posto(s)
     if (serie !== undefined) { libreria.completa(serie, s); return serie }
-    if (simile) { libreria.collega(simile.id, s); return simile.id }
-    return libreria.aggiungi(s, 'avvisa')
+    if (simile) { libreria.collega(simile.id, s); libreria.completa(simile.id, s); return simile.id }
+    const nuova = libreria.aggiungi(s, 'avvisa'); libreria.completa(nuova, s); return nuova
   }
   async function conCopertina(serie: number) { const u = await copertine.manca(serie); return u && fonti.elenco().some((f) => f.modo === 'mano' && f.domini && ammesso(new URL(u), f.domini)) ? { copertina: u } : {} }
   async function butta(id: string) { aperte.delete(id); await rm(qui(id), { recursive: true, force: true, maxRetries: 5 }) }

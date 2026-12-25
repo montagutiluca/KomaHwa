@@ -1,7 +1,7 @@
 import type { CapitoloTrovato } from '../comune/tipi.ts'
 import type { Rete } from '../motore/rete.ts'
 import { creaMappa, numeraEpisodi } from './episodi.ts'
-import { aPagamento, assoluto, attributo, cambiato, decodifica, esige, lettore, primo, testo } from './html.ts'
+import { aPagamento, assoluto, attributo, cambiato, decodifica, esige, informa, lettore, primo, testo } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const SITO = 'https://tapas.io', SLUG = /^[\w-]+$/, GIORNO = 86_400_000
@@ -15,7 +15,8 @@ export function creaTapas(rete: Rete, ora: () => number): Sorgente {
   }
   const serie: Sorgente['serie'] = async (ref) => {
     const { h, titolo, indirizzo } = await pagina(ref), copertina = primo(h, /<meta property="og:image" content="([^"]+)"/)
-    return { sito: 'tapas', ref, titolo, titoliAlt: [], ...(copertina && { copertina: assoluto(decodifica(copertina), SITO) }), indirizzo }
+    return { sito: 'tapas', ref, titolo, titoliAlt: [], ...(copertina && { copertina: assoluto(decodifica(copertina), SITO) }), indirizzo,
+      ...informa({ sinossi: primo(h, /class="description__body"[^>]*>(.*?)<\/(?:span|div|p)>/s), tag: [...(primo(h, /class="info-detail__row">(.*?)<\/div>/s) ?? '').matchAll(/<a class="genre-btn[^>]*>(.*?)<\/a>/gs)].map((m) => m[1]), autori: [...(primo(h, /<div class="creator">(.*?)<\/div>/s) ?? '').matchAll(/<a class="creator__item[^>]*>(.*?)<\/a>/gs)].map((m) => m[1]) }) }
   }
   return {
     sito: 'tapas', domini, serie,

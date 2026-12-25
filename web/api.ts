@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Automatica } from '../comune/scelta-fonte.ts'
-import type { Lingua, Posizione, Sito } from '../comune/tipi.ts'
+import type { InfoSerie, Lingua, Posizione, Sito } from '../comune/tipi.ts'
 import type { Evento } from '../motore/api.ts'
 import type { Esito } from '../motore/qualita.ts'
 import type { ModoScarica, Piattaforma, StatoLettura } from '../motore/libreria.ts'
@@ -9,7 +9,7 @@ import type { Copia } from './filtri.ts'
 export type Collegamento = { sito: Sito; nome: string; modo: 'auto' | 'mano' | 'tolta'; indirizzo: string | null; aggiornatoIl: number | null; pausa?: string }
 export type Capitolo = { id: number; numero: string; titolo: string | null; uscitoIl: number | null; lettoIl: number | null; /** escluso da chi legge, per esempio un avviso */ scartato: boolean; copie: Copia[] }
 export type Scheda = {
-  id: number; titolo: string; titoliAlt: string[]; copertina: string | null; stato: StatoLettura; voto: number | null; note: string | null; etichette: string[]; lingue: Lingua[]; fonte: Sito | null; automatica: Automatica; scarica: ModoScarica; byte: number
+  id: number; titolo: string; titoliAlt: string[]; /** come la chiamano le fonti, se in modo diverso */ nomi: string[]; info: (InfoSerie & { da: string[] }) | null; copertina: string | null; stato: StatoLettura; voto: number | null; note: string | null; etichette: string[]; lingue: Lingua[]; fonte: Sito | null; automatica: Automatica; scarica: ModoScarica; byte: number
   collegamenti: Collegamento[]; piattaforme: Piattaforma[]; qualita: Esito[]; capitoli: Capitolo[]; riprendi: Posizione | null
 }
 export type { Trovata } from './scelte.ts'

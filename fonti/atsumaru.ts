@@ -2,12 +2,12 @@ import type { SerieTrovata } from '../comune/tipi.ts'
 import { ErroreSorgente } from '../comune/errore.ts'
 import { numeroPulito } from '../comune/numero.ts'
 import type { Rete } from '../motore/rete.ts'
-import { assoluto, cambiato, esige, lettore } from './html.ts'
+import { assoluto, cambiato, esige, informa, lettore } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const SITO = 'https://atsu.moe', CDN = 'https://cdn.atsu.moe', ID = /^[\w-]+$/
 type Capitolo = { id: string; number: number; title?: string; scanId: string; pageCount?: number }
-type Scheda = { id: string; title: string; englishTitle?: string | null; otherNames?: string[]; poster?: string | { image?: string } | null; posterSmall?: string; medium?: string }
+type Scheda = { id: string; title: string; englishTitle?: string | null; otherNames?: string[]; poster?: string | { image?: string } | null; posterSmall?: string; medium?: string; status?: string; synopsis?: string; type?: string; released?: number | null; genres?: { name: string }[]; tags?: { name: string; isSpoiler?: boolean }[]; authors?: { name: string }[] }
 
 /** È un aggregatore: lo stesso capitolo può arrivare da più gruppi, e ogni gruppo è una copia distinta. */
 export function creaAtsumaru(rete: Rete): Sorgente {
@@ -33,7 +33,7 @@ export function creaAtsumaru(rete: Rete): Sorgente {
       const r = await dati<{ hits: { document: Scheda }[] }>('/collections/manga/documents/search?' + q, (v) => Array.isArray(v?.hits) && v.hits.every((h: any) => ID.test(h?.document?.id) && typeof h.document.title === 'string'))
       return r.hits.filter((h) => (h.document.medium ?? 'Comic') === 'Comic').map((h) => trovata(h.document))
     },
-    async serie(ref) { esige('Atsumaru', ref, ID); return trovata(await scheda(ref)) },
+    async serie(ref) { esige('Atsumaru', ref, ID); const s = await scheda(ref); return { ...trovata(s), ...informa({ stato: s.status, sinossi: s.synopsis, tag: [...s.genres ?? [], ...(s.tags ?? []).filter((t) => !t.isSpoiler)].map((t) => t.name), tipo: s.type, anno: s.released ? new Date(s.released).getUTCFullYear() : null, autori: s.authors?.map((a) => a.name) ?? [] }) } },
     async capitoli(ref) {
       esige('Atsumaru', ref, ID)
       const s = await scheda(ref), { chapters: tutti } = await dati<{ chapters: Capitolo[] }>('/api/manga/info?mangaId=' + ref, (v) => Array.isArray(v?.chapters) && v.chapters.every((c: any) => ID.test(c?.id) && typeof c.number === 'number'))

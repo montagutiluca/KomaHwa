@@ -6,13 +6,14 @@ import { Aggiungi, dettaglio } from './Aggiungi.tsx'
 import { chiama, useDati, type Capitolo, type Scheda } from './api.ts'
 import { app } from './app.ts'
 import { A, ApriSito, capitoli as conta, Copertina, Errore, Finestra, Ic, indirizzoLibreria, NOME_LINGUA, Ossa, peso, quando, useAvviso, useAzione, vai } from './base.tsx'
-import { quantiCapitoli, quantiDoppi } from './testi.ts'
+import { BottoneNomi, IconeFonti, Informazioni, useFonti } from './Nomi.tsx'
+import { gruppiPagine, quantiCapitoli, quantiDoppi } from './testi.ts'
 import { ConfrontoVisivo } from './ConfrontoVisivo.tsx'
 import { Doppioni } from './Doppioni.tsx'
 import { useScarta } from './Scarta.tsx'
 import { capitoloVicino, cercaCapitolo, fontiInOrdine, STATI, statoCapitolo, VOTI, votoScritto, type TipoStato } from './filtri.ts'
 
-const LINK = /^https:\/\//, PER_PAGINA = 25
+const LINK = /^https:\/\//, PER_PAGINA = 10, SALTO = 5
 const ETICHETTA: Record<TipoStato, [string, string]> = { archiviata: ['Archiviato', 'ok'], 'in corso': ['In corso', ''], 'in coda': ['In coda', ''], errore: ['Da sistemare', 'errore'], disponibile: ['Non scaricato', ''], 'da salvare a mano': ['Da salvare a mano', 'avviso'], registrazione: ['Con registrazione', 'avviso'], pagamento: ['A pagamento', 'avviso'], assente: ['Non in questa lingua', ''] }
 
 /** Per lingua: quanti capitoli esistono e come si leggono, contando una volta sola quelli presenti su più siti. */
@@ -26,7 +27,7 @@ function perLingua(c: Capitolo[]) {
 }
 
 export function Serie({ id }: { id: number }) {
-  const { dati: s, errore, rileggi } = useDati<Scheda>(`/api/serie/${id}`, ['serie', 'coda', 'fonti']), avviso = useAvviso(), { attesa, fai } = useAzione()
+  const { dati: s, errore, rileggi } = useDati<Scheda>(`/api/serie/${id}`, ['serie', 'coda', 'fonti']), fonti = useFonti(), avviso = useAvviso(), { attesa, fai } = useAzione()
   const [collega, setCollega] = useState(false), [elimina, setElimina] = useState(false), [occhio, setOcchio] = useState(false)
   useEffect(() => { if (!s) return; document.title = `${s.titolo} · KomaHwa`; return () => { document.title = 'KomaHwa' } }, [s?.titolo])
   const indietro = <A className="b" style={{ margin: '-8px 0 12px -14px' }} href={indirizzoLibreria()}><Ic n="indietro" />Libreria</A>
@@ -40,7 +41,7 @@ export function Serie({ id }: { id: number }) {
   return <>{indietro}
     {errore && <Errore testo={errore} rileggi={rileggi} />}
     <div className="serie"><div className="cop"><Copertina s={s} /></div><div>
-      <div><h1>{s.titolo}</h1>{s.titoliAlt.length > 0 && <p className="sec" style={{ marginTop: 6 }}>Anche: {s.titoliAlt.slice(0, 3).join(', ')}</p>}
+      <div><div className="tit-s"><h1>{s.titolo}</h1><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}{s.collegamenti.length > 0 && <div className="fonti-q"><IconeFonti siti={s.collegamenti.map((c) => c.sito)} fonti={fonti} /></div>}
         <div className="fila serie-azioni">{pronto && <A className="b pieno" href={`/leggi/${id}/${pronto.id}`}><Ic n="leggi" />{letto || (s.riprendi && (s.riprendi.pagina > 0 || s.riprendi.frazione > 0)) ? 'Continua dal' : 'Leggi il'} cap. {pronto.numero}</A>}
           <select aria-label="Stato" value={s.stato} onChange={(e) => void modifica({ stato: e.target.value as StatoLettura })}>{Object.entries(STATI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <button className="b bordo" onClick={aggiorna} disabled={attesa} aria-busy={attesa}><Ic n="riprova" />Cerca nuovi capitoli</button></div></div>
@@ -51,6 +52,7 @@ export function Serie({ id }: { id: number }) {
           <div><dt id="d-scarica">Scarica</dt><dd><select aria-labelledby="d-scarica" value={s.scarica} onChange={(e) => void modifica({ scarica: e.target.value as ModoScarica })}><option value="nuovi">Solo i nuovi</option><option value="tutto">Tutti</option><option value="avvisa">Nessuno, avvisa</option></select></dd></div></dl>
         {s.collegamenti.length === 0 && <div className="nota" style={{ marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}><Ic n="attenzione" /><span style={{ flex: '1 1 240px' }}>Questa serie non ha una sorgente: collegane una per vedere i capitoli. L’avanzamento resta.</span><button className="b bordo" onClick={() => setCollega(true)}>Cerca una sorgente</button></div>}
         {s.piattaforme.length > 0 && <Confronto s={s} rileggi={rileggi} guarda={() => setOcchio(true)} />}
+        {s.info && <Informazioni info={s.info} />}
         <Capitoli s={s} rileggi={rileggi} />
         <section className="pannello" aria-label="Altro"><Etichette valori={s.etichette} cambia={(etichette) => void modifica({ etichette })} />
           <label className="etichetta" htmlFor="note" style={{ display: 'block', marginTop: 16 }}>Note</label><textarea id="note" key={s.note} defaultValue={s.note ?? ''} rows={3} maxLength={5000} onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== s.note) void modifica({ note: v }) }} />
@@ -137,8 +139,15 @@ function Capitoli({ s, rileggi }: { s: Scheda; rileggi(): Promise<void> }) {
     avviso(cambiati.length ? `${conta(cambiati.length)} ${letto ? 'segnati come letti' : 'da leggere'}.` : 'Nulla da cambiare.', cambiati.length ? { annulla: () => void fai(async () => { await chiama('POST', '/api/capitoli/letti', { capitoli: cambiati, letto: !letto }); await rileggi() }) } : {})
   })
   const scarica = (capitoli: number[]) => fai(async () => { const r = await chiama<{ aggiunti: number; saltati: number }>('POST', '/api/capitoli/scarica', { capitoli }); setScelti(new Set()); await rileggi(); avviso(`${r.aggiunti ? `${conta(r.aggiunti)} in coda.` : 'Nessun capitolo da scaricare.'}${r.saltati ? ` ${r.saltati} saltati: già presi, a pagamento o da salvare a mano.` : ''}`) })
-  const Pagine = ({ sotto }: { sotto?: boolean }) => { const vaiA = (n: number) => { setPagina(n); if (sotto) cima.current?.scrollIntoView({ block: 'start' }) }; return pagine < 2 ? null : <nav className="pagine" aria-label={sotto ? 'Pagine dei capitoli, in fondo' : 'Pagine dei capitoli'}><button className="b solo" aria-label="Pagina precedente" disabled={qui === 0} onClick={() => vaiA(qui - 1)}><Ic n="indietro" /></button>
-    <select aria-label="Pagina" value={qui} onChange={(e) => vaiA(+e.target.value)}>{Array.from({ length: pagine }, (_, i) => <option key={i} value={i}>Cap. {viste[i * PER_PAGINA]!.c.numero}–{viste[Math.min(viste.length, (i + 1) * PER_PAGINA) - 1]!.c.numero}</option>)}</select><span className="sec">{qui + 1} di {pagine}</span><button className="b solo" aria-label="Pagina successiva" disabled={qui === pagine - 1} onClick={() => vaiA(qui + 1)}><Ic n="avanti" /></button></nav> }
+  const gruppi = gruppiPagine(viste.map((r) => r.c.numero), PER_PAGINA, SALTO)
+  const Pagine = ({ sotto }: { sotto?: boolean }) => {
+    if (pagine < 2) return null
+    const vaiA = (n: number) => { setPagina(Math.max(0, Math.min(pagine - 1, n))); if (sotto) cima.current?.scrollIntoView({ block: 'start' }) }, salti = pagine > SALTO
+    const passo = (n: number, icona: 'indietro' | 'avanti', nome: string) => <button className={`b solo ${Math.abs(n) > 1 ? 'salto' : ''}`} aria-label={nome} title={nome} disabled={n < 0 ? qui === 0 : qui === pagine - 1} onClick={() => vaiA(qui + n)}><Ic n={icona} />{Math.abs(n) > 1 && <Ic n={icona} />}</button>
+    return <nav className="pagine" aria-label={sotto ? 'Pagine dei capitoli, in fondo' : 'Pagine dei capitoli'}>{salti && passo(-SALTO, 'indietro', `Indietro di ${SALTO} pagine`)}{passo(-1, 'indietro', 'Pagina precedente')}
+      <span className="dove">{salti && <select aria-label={`Capitoli, a gruppi di ${SALTO} pagine`} value={Math.floor(qui / SALTO) * SALTO} onChange={(e) => vaiA(+e.target.value)}>{gruppi.map((g) => <option key={g.pagina} value={g.pagina}>{g.nome}</option>)}</select>}<span className="sec">Pagina {qui + 1} di {pagine}</span></span>
+      {passo(1, 'avanti', 'Pagina successiva')}{salti && passo(SALTO, 'avanti', `Avanti di ${SALTO} pagine`)}</nav>
+  }
   const conCautela = (l: number[]) => l.length > 20 ? setChiedi(l) : void scarica(l)
   const azione = ({ c, x }: typeof righe[number]) => {
     const u = x.copia?.indirizzo, n = `il capitolo ${c.numero}`

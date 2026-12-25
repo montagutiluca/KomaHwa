@@ -1,10 +1,14 @@
 import type { CapitoloTrovato, PaginaRemota, SerieTrovata } from '../comune/tipi.ts'
 import type { Rete } from '../motore/rete.ts'
-import { assoluto, attributo, cambiato, esige, inTesto, leggiData, leggiNumero, lettore, primo, protette, senzaMisura, testo } from './html.ts'
+import { assoluto, attributo, cambiato, esige, informa, inTesto, leggiData, leggiNumero, lettore, primo, protette, senzaMisura, testo } from './html.ts'
 import type { Cattura, Sorgente } from './tipi.ts'
 
 const SLUG = /^[\w%-][\w%.-]*$/, CAPITOLO = /^[\w%-][\w%.-]*(?:\/[\w%-][\w%.-]*)+$/
 const alternativi = (h: string) => { const t = testo(primo(h, /Alternative\s*<\/h5>\s*<\/div>\s*<div class="summary-content">(.*?)<\/div>/s) ?? ''); return [...new Set(t.split(/\s+[;|/]\s+|\s*[;|]\s*|,\s+/).map((x) => x.trim()).filter(Boolean))] }
+const collegamenti = (h: string | undefined) => [...(h ?? '').matchAll(/<a\b[^>]*>(.*?)<\/a>/gs)].map((m) => m[1])
+/** Le righe "nome, valore" della scheda. */
+const riga = (h: string, nome: string) => testo(primo(h, new RegExp(`<h5>\\s*${nome}\\s*</h5>\\s*</div>\\s*<div class="summary-content">(.*?)</div>`, 's')) ?? '')
+const informazioni = (h: string) => { const di = (c: string) => collegamenti(primo(h, new RegExp(`<div class="${c}-content">(.*?)</div>`, 's'))); return informa({ stato: riga(h, 'Status'), sinossi: primo(h, /<div class="(?:description-summary|summary__content)[^"]*">(.*?)<\/div>/s), tag: di('genres'), tipo: riga(h, 'Type'), anno: riga(h, 'Release'), autori: [...di('author'), ...di('artist')] }) }
 const immagine = (tag: string | undefined) => tag && (attributo(tag, 'data-src') || attributo(tag, 'src'))
 
 type Dove = { sito: string; base: string; percorso: string }
@@ -17,7 +21,7 @@ function lettura({ sito, base, percorso }: Dove, ora: () => number) {
     nome, radice, domini: [nome, '*.' + nome], dopo,
     serie(h: string, ref: string): SerieTrovata | null {
       const titolo = testo(primo(h, /<div class="post-title">.*?<h1[^>]*>(.*?)<\/h1>/s) ?? ''), i = immagine(primo(h, /<div class="summary_image">.*?(<img[^>]*>)/s))
-      return titolo ? { sito, ref, titolo, titoliAlt: alternativi(h).filter((x) => x !== titolo), ...(i && { copertina: senzaMisura(assoluto(i, base)) }), indirizzo: `${radice}${ref}/` } : null
+      return titolo ? { sito, ref, titolo, titoliAlt: alternativi(h).filter((x) => x !== titolo), ...(i && { copertina: senzaMisura(assoluto(i, base)) }), indirizzo: `${radice}${ref}/`, ...informazioni(h) } : null
     },
     capitoli: (h: string) => h.split(/<li class="wp-manga-chapter/).slice(1).flatMap((x): CapitoloTrovato[] => {
       const li = x.split('</li>')[0]!, a = [...li.matchAll(/<a\s[^>]*?href="([^"]+)"[^>]*>(.*?)<\/a>/gs)].find((m) => m[1]!.startsWith(radice) && testo(m[2]!)), dove = a && dopo(a[1]!)

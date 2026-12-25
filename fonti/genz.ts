@@ -1,5 +1,5 @@
 import type { Rete } from '../motore/rete.ts'
-import { aPagamento, assoluto, attributo, cambiato, esige, leggiNumero, lettore, primo, testo } from './html.ts'
+import { aPagamento, assoluto, attributo, cambiato, esige, informa, leggiNumero, lettore, primo, testo } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const SITO = 'https://genztoons.net', SLUG = /^[\w-]+$/, ALTRE = /^(?:recently-updated|leaderboard|assets|components|bookmarks|profile|library)$/
@@ -19,7 +19,8 @@ export function creaGenz(rete: Rete): Sorgente {
       esige('GenzToons', ref, SLUG)
       const h = await leggi(`${SITO}/${ref}`), titolo = testo(primo(h, /<h1[^>]*>(.*?)<\/h1>/s) ?? ''), c = attributo(primo(h, /(<meta property="og:image"[^>]*>)/) ?? '', 'content')
       if (!titolo || !h.includes('id="chapters-list"')) throw cambiato('GenzToons')
-      return { sito: 'genz', ref, titolo, titoliAlt: [], ...(c && { copertina: assoluto(c, SITO) }), indirizzo: `${SITO}/${ref}` }
+      const casella = (n: string) => primo(h, new RegExp(`>${n}</div>\\s*<div[^>]*>\\s*<span[^>]*></span>\\s*<span[^>]*>(.*?)</span>`, 's')), chi = (n: string) => primo(h, new RegExp(`>${n}</span>\\s*</div>\\s*<span[^>]*>(.*?)</span>`, 's'))
+      return { sito: 'genz', ref, titolo, titoliAlt: [], ...(c && { copertina: assoluto(c, SITO) }), indirizzo: `${SITO}/${ref}`, ...informa({ stato: casella('Status'), sinossi: primo(h, /<p id="series-desc"[^>]*>(.*?)<\/p>/s), tipo: casella('Type'), autori: [chi('Author'), chi('Artist')] }) }
     },
     async capitoli(ref) {
       esige('GenzToons', ref, SLUG)
