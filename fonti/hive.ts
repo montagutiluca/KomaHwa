@@ -8,6 +8,7 @@ const data = (s: string | undefined) => { const n = Date.parse(s ?? ''); return 
 /** Hive Toons si legge solo nella finestra aperta dalla persona. L'elenco mostra pochi capitoli e cresce scorrendo. */
 export const creaHive = (): Cattura => ({
   inizio: SITO + '/series/', domini: ['hivetoons.org', '*.hivetoons.org', 'storage.hivetoon.com'],
+  riconosci: (u) => /^https:\/\/(?:www\.)?hivetoons\.org\/series\/([\w-]+)(?:[/?#]|$)/.exec(u.trim())?.[1] ?? null,
   leggi(html, indirizzo) {
     const m = /^https:\/\/(?:www\.)?hivetoons\.org\/series\/([\w-]+)(?:\/(chapter-[\w.-]+))?\/?(?:[?#]|$)/.exec(indirizzo)
     if (!m) return { tipo: 'altro' }

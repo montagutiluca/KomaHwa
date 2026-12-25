@@ -97,6 +97,7 @@ async function salva(p: Pagina, a: Attrezzi, k: string): Promise<string> {
   if (g.tipo === 'altro') throw new Error(g.motivo ?? 'Apri una serie o un capitolo da salvare.')
   a.noto?.({ titolo: g.titolo, ...(g.tipo === 'capitolo' && { numero: g.numero }) }); fermo(a)
   if (g.tipo === 'serie') {
+    if (g.serie !== undefined) await copertina({ serie: g.serie, ...(g.copertina && { copertina: g.copertina }) })
     if (g.serie !== undefined) return `"${g.titolo}" è già nella tua libreria${g.nuovi ? `: ${g.nuovi === 1 ? '1 capitolo nuovo' : `${g.nuovi} capitoli nuovi`}` : ''}.`
     await copertina(await sicuro<{ serie: number; copertina?: string }>(a, 'POST', '/api/consegna/serie', vista))
     return g.simile ? `Collegata a "${g.simile.titolo}", che era già nella tua libreria.` : `"${g.titolo}" è nella tua libreria.`

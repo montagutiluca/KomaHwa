@@ -19,12 +19,12 @@ export type Vista = { sito: Sito; indirizzo: string; html: string }
 type Simile = { id: number; titolo: string }
 export type Guardata =
   | { tipo: 'altro'; motivo?: string; scorri?: string }
-  | { tipo: 'serie'; titolo: string; capitoli: number; serie?: number; nuovi?: number; simile?: Simile }
+  | { tipo: 'serie'; titolo: string; capitoli: number; serie?: number; nuovi?: number; simile?: Simile; /** da mandare: la serie è seguita ma l'immagine non c'è ancora */ copertina?: string }
   | { tipo: 'capitolo'; titolo: string; numero: string; pagine: number; /** il capitolo, se è già nell'archivio */ salvato?: number; serie?: number; simile?: Simile }
 export type Salvato = { copia: number; capitolo: number; serie: number; /** da mandare: nella cartella dati non c'è ancora */ copertina?: string }
 export interface Consegna {
   /** Cosa si può salvare. Se è la pagina di una serie seguita, ne aggiorna i capitoli. */
-  guarda(v: Vista): Guardata
+  guarda(v: Vista): Promise<Guardata>
   /** Aggiunge o collega la serie della pagina. */
   serie(v: Vista): Promise<{ serie: number; copertina?: string }>
   apri(v: Vista): Promise<{ id: string; pagine: string[] }>
@@ -48,7 +48,7 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
   const archiviata = (serie: number, sito: Sito, c: Capitolo['capitolo']) => db.prepare("SELECT k.id copia, c.id capitolo FROM copia k JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ? AND c.numero = ? AND k.sito = ? AND k.lingua = ? AND k.stato = 'archiviata'").get(serie, numeroPulito(c.numero), sito, c.lingua ?? 'en') as { copia: number; capitolo: number } | undefined
   function inLibreria(s: SerieTrovata): number {
     const { serie, simile } = posto(s)
-    if (serie !== undefined) return serie
+    if (serie !== undefined) { libreria.completa(serie, s); return serie }
     if (simile) { libreria.collega(simile.id, s); return simile.id }
     return libreria.aggiungi(s, 'avvisa')
   }
@@ -83,12 +83,14 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
   }
 
   return {
-    guarda(v) {
+    async guarda(v) {
       const p = leggi(v)
       if (p.tipo === 'altro') return p
       const s = posto(p.serie)
       if (p.tipo === 'capitolo') { const gia = s.serie === undefined ? undefined : archiviata(s.serie, v.sito, p.capitolo); return { tipo: 'capitolo', titolo: p.serie.titolo, numero: numeroPulito(p.capitolo.numero), pagine: p.pagine.length, ...(gia && { salvato: gia.capitolo }), ...s } }
-      return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s, ...(s.serie !== undefined && { nuovi: libreria.aggiornaCapitoli(s.serie, v.sito, p.capitoli).nuovi.length }) }
+      if (s.serie === undefined) return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s }
+      libreria.completa(s.serie, p.serie) // chi viene da un'importazione ha solo l'indirizzo
+      return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s, nuovi: libreria.aggiornaCapitoli(s.serie, v.sito, p.capitoli).nuovi.length, ...await conCopertina(s.serie) }
     },
     async serie(v) {
       const p = leggi(v)

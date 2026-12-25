@@ -50,6 +50,8 @@ CREATE TABLE impostazione (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL) WITHOU
 CREATE UNIQUE INDEX collegamento_sito ON collegamento (serie, sito)`,
 // 4: come scegliere la sorgente quando `fonte` è vuota. Le serie già in libreria restano sulla qualità.
 "ALTER TABLE serie ADD COLUMN automatica TEXT NOT NULL DEFAULT 'comoda' CHECK (automatica IN ('comoda','qualita')); UPDATE serie SET automatica = 'qualita'",
+// 5: avanzamento importato. I capitoli fino a quel numero, trovati anche molto dopo, nascono già letti.
+'ALTER TABLE serie ADD COLUMN lettoFino REAL; ALTER TABLE serie ADD COLUMN lettoFinoIl INTEGER',
 ]
 
 export function apriDb(file: string): DatabaseSync {

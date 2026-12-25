@@ -1,0 +1,103 @@
+import { test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as attendi } from 'node:timers/promises'
+import { leggiKenmei } from '../motore/importa.ts'
+import { creaMotore } from '../motore/index.ts'
+import { creaAsura } from '../fonti/asura.ts'
+import type { CapitoloTrovato, SerieTrovata } from '../comune/tipi.ts'
+import type { Fonte, Sorgente } from '../fonti/tipi.ts'
+import { campione, cartella, reteFinta } from './aiuti.ts'
+
+const TESTA = 'title,status,score,last_volume_read,last_chapter_read,last_chapter_title_read,last_read_at,migratable,source_to_be_removed_at,notes,tracked_site,series_url,tags'
+const riga = (x: { t: string; s?: string; v?: string; c?: string; nome?: string; il?: string; note?: string; sito?: string; u?: string; tag?: string }) => [x.t, x.s ?? 'reading', x.v ?? '', '', x.c ?? '', x.nome ?? '', x.il ?? '', '', '', x.note ?? '', x.sito ?? '', x.u ?? '', x.tag ?? ''].map((y) => /[",\n]/.test(y) ? `"${y.replaceAll('"', '""')}"` : y).join(',')
+const csv = (...r: Parameters<typeof riga>[0][]) => [TESTA, ...r.map(riga)].join('\n') + '\n'
+
+test('CSV di Kenmei: titoli con virgole e virgolette, capitoli con decimali, mezzi voti, a capo dentro un campo', () => {
+  const r = leggiKenmei('\ufeff' + csv(
+    { t: 'Lanterns, Tides "and" Rain', v: '7.5', c: '54.2', il: '2026-09-12 16:56:07 UTC', sito: 'Uno', u: 'https://uno.test/a', tag: 'mare,sera' },
+    { t: 'Kite Mail', s: 'plan_to_read' }, { t: 'Paper Fox', s: 'on_hold', c: '183.0', nome: 'Chapter\n183' }, { t: 'Old Bell', s: 'completed', c: '81.0' }, { t: 'Dry Well', s: 'dropped' }).replaceAll('\n', '\r\n'))
+  assert.deepEqual(r[0], { riga: 1, titolo: 'Lanterns, Tides "and" Rain', stato: 'lettura', voto: 7.5, letto: '54.2', lettoIl: Date.UTC(2026, 8, 12, 16, 56, 7), etichette: ['mare', 'sera'], sito: 'Uno', indirizzo: 'https://uno.test/a', problemi: [] })
+  assert.deepEqual(r.map((x) => [x.riga, x.titolo, x.stato, x.letto]).slice(1), [[2, 'Kite Mail', 'daLeggere', undefined], [3, 'Paper Fox', 'pausa', '183'], [4, 'Old Bell', 'completata', '81'], [5, 'Dry Well', 'abbandonata', undefined]])
+})
+test('CSV di Kenmei: ciò che non si capisce resta in elenco con il motivo', () => {
+  const r = leggiKenmei(csv({ t: '' }, { t: 'A', s: 'boh' }, { t: 'B', v: '70' }, { t: 'C', c: 'extra' }, { t: 'D', il: 'ieri', c: '3.0' }, { t: 'E', u: 'javascript:alert(1)' }))
+  assert.equal(r.length, 6); assert.ok(r.every((x) => x.problemi.length === 1), JSON.stringify(r))
+  assert.match(r[0]!.problemi[0]!, /titolo/); assert.match(r[1]!.problemi[0]!, /boh/); assert.equal(r[1]!.stato, 'daLeggere'); assert.equal(r[2]!.voto, undefined); assert.equal(r[3]!.letto, undefined); assert.equal(r[4]!.letto, '3'); assert.equal(r[5]!.indirizzo, undefined)
+})
+test('un file che non viene da Kenmei viene rifiutato con una frase chiara', () => {
+  for (const x of ['', 'ciao', 'nome,prezzo\nA,3', TESTA, '{"a":1}', TESTA + '\n"mai chiuso']) assert.throws(() => leggiKenmei(x), /Kenmei/, x)
+})
+
+const cap = (numero: string): CapitoloTrovato => ({ ref: numero, numero, indirizzo: 'https://uno.test/c/' + numero })
+async function nuova(t: TestContext) {
+  const giu = new Set<string>(), lette: string[] = []
+  const S = (sito: string, ref: string): SerieTrovata => ({ sito, ref, titolo: 'Sito ' + ref, titoliAlt: ['Alt ' + ref], indirizzo: `https://${sito}.test/${ref}`, copertina: `https://${sito}.test/cop/${ref}` })
+  const fonte = (id: string): Fonte => ({ id, nome: id.toUpperCase(), modo: 'auto', crea: () => { const su = () => { if (giu.has(id)) throw new Error('giù') }; return {
+    sito: id, domini: [`${id}.test`], riconosci: (u) => new RegExp(`^https://${id}\\.test/([a-z]+)$`).exec(u)?.[1] ?? null, cerca: async () => [], pagine: async () => [],
+    serie: async (r) => { su(); lette.push(`${id}/${r}`); return S(id, r) }, capitoli: async () => { su(); return ['1', '2', '3', '4', '5'].map(cap) } } as Sorgente } })
+  let k: Awaited<ReturnType<typeof creaMotore>> | undefined; t.after(() => k?.chiudi())
+  const c = cartella(t), dati = join(c, 'dati')
+  const crea = () => creaMotore({ ambiente: { dati, archivio: join(c, 'Archivio'), porta: 4778, host: '127.0.0.1', password: false }, rete: reteFinta(() => campione('a.jpg')).rete, chiave: null,
+    base: { versione: '2026.1.1', contratto: 1, fonti: [fonte('uno'), fonte('due'), { id: 'asura', nome: 'Asura', modo: 'mano', cattura: (x) => creaAsura(x.ora) }] } })
+  k = await crea()
+  const chiedi = async (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const x = await k!.app.inject({ method, url, headers: { host: '127.0.0.1:4778' }, ...(payload && { payload }) }); return { stato: x.statusCode, j: x.json() as any } }
+  const guarda = async (testo: string) => (await chiedi('POST', '/api/importa/anteprima', { testo })).j.righe as any[]
+  /** Come fa la schermata: rimanda le righe scelte. */
+  const voce = ({ titolo, stato, voto, letto, lettoIl, note, etichette, indirizzo, sito }: any, x: object = {}) => JSON.parse(JSON.stringify({ titolo, stato, voto, letto, lettoIl, note, etichette, indirizzo, sito, ...x }))
+  const finita = async () => { for (let i = 0; i < 400; i++) { if (!(await chiedi('GET', '/api/importa')).j.inCorso) return; await attendi(5) } assert.fail('non finisce') }
+  const importa = async (testo: string, x: object = {}) => { const r = await chiedi('POST', '/api/importa', { voci: (await guarda(testo)).map((v) => voce(v, x)), scarica: 'nuovi' }); assert.equal(r.stato, 200, JSON.stringify(r.j)); await finita(); return r.j }
+  const elenco = async () => (await chiedi('GET', '/api/serie')).j as any[], scheda = async (titolo: string) => { const s = (await elenco()).find((x) => x.titolo === titolo); assert.ok(s, titolo); return (await chiedi('GET', `/api/serie/${s.id}`)).j }
+  return { giu, lette, dati, chiedi, guarda, voce, importa, finita, elenco, scheda, riavvia: async () => { await k!.chiudi(); k = await crea() } }
+}
+const A = 'https://uno.test/a', ASURA = 'https://asurascans.com/comics/paper-tiger'
+
+test('importare: avanzamento, voto, stato e sorgente; copertina e capitoli arrivano dopo, senza scaricare nulla', async (t) => {
+  const x = await nuova(t), r = await x.importa(csv({ t: 'Kite Mail', v: '7.5', c: '3.0', il: '2026-09-12 16:56:07 UTC', u: A, note: 'bella' }))
+  assert.equal(r.nuove, 1); const s = await x.scheda('Kite Mail')
+  assert.equal(s.voto, 7.5); assert.equal(s.note, 'bella'); assert.equal(s.copertina, 'https://uno.test/cop/a'); assert.deepEqual(s.titoliAlt, ['Sito a', 'Alt a']); assert.deepEqual(s.collegamenti.map((c: any) => c.sito), ['uno'])
+  assert.deepEqual(s.capitoli.map((c: any) => [c.numero, c.lettoIl]), [['5', null], ['4', null], ...['3', '2', '1'].map((n) => [n, Date.UTC(2026, 8, 12, 16, 56, 7)])])
+  const e = (await x.elenco())[0]; assert.equal(e.letto, '3'); assert.equal(e.daLeggere, 2); assert.equal((await x.chiedi('GET', '/api/coda')).j.righe.length, 0); assert.equal((await x.chiedi('GET', '/api/novita')).j.righe.length, 0)
+})
+test('importare due volte non crea doppioni e non riporta indietro l’avanzamento', async (t) => {
+  const x = await nuova(t), file = csv({ t: 'Kite Mail', v: '7', c: '2.0', u: A }, { t: 'Senza Sito', c: '9.0', sito: 'Lontano', u: 'https://lontano.test/z' })
+  await x.importa(file); const id = (await x.scheda('Kite Mail')).id, quarto = (await x.scheda('Kite Mail')).capitoli.find((c: any) => c.numero === '4').id
+  await x.chiedi('POST', '/api/capitoli/letti', { capitoli: [quarto], letto: true }); await x.chiedi('PATCH', `/api/serie/${id}`, { voto: 9.5, stato: 'pausa' })
+  const g = await x.guarda(file); assert.deepEqual(g.map((v) => v.gia?.letto), ['4', '9'])
+  const r = await x.importa(file); assert.equal(r.nuove, 0); assert.equal(r.avanzate, 0); assert.equal((await x.elenco()).length, 2); assert.equal((await x.chiedi('GET', '/api/importa')).j.totale, 0) // i siti non si rileggono
+  const s = await x.scheda('Kite Mail'); assert.equal(s.voto, 9.5); assert.equal(s.stato, 'pausa'); assert.equal((await x.elenco()).find((y) => y.id === id).letto, '4')
+  assert.equal((await x.importa(csv({ t: 'Kite Mail', c: '5.0', u: A }))).avanzate, 1); assert.equal((await x.elenco()).find((y) => y.id === id).letto, '5')
+})
+test('un sito a mano si collega dal solo indirizzo, senza chiedergli nulla', async (t) => {
+  const x = await nuova(t); await x.importa(csv({ t: 'Paper Tiger', c: '201.0', sito: 'Asura Scans', u: ASURA }))
+  const s = await x.scheda('Paper Tiger'); assert.deepEqual(s.collegamenti.map((c: any) => [c.sito, c.modo, c.indirizzo]), [['asura', 'mano', ASURA]]); assert.equal((await x.elenco())[0].letto, '201'); assert.deepEqual(x.lette, [])
+})
+test('un sito che KomaHwa non segue: la serie entra lo stesso e l’indirizzo resta nelle note', async (t) => {
+  const x = await nuova(t), r = await x.importa(csv({ t: 'Senza Sito', c: '9.0', note: 'mia', sito: 'Lontano', u: 'https://lontano.test/z' })); assert.equal(r.senzaSorgente, 1)
+  const s = await x.scheda('Senza Sito'); assert.deepEqual(s.collegamenti, []); assert.equal(s.note, 'mia\nDa Kenmei: Lontano, https://lontano.test/z')
+  // Poi si collega una sorgente: i capitoli fino al 9 risultano letti.
+  assert.equal((await x.chiedi('POST', `/api/serie/${s.id}/collegamenti`, { sito: 'uno', ref: 'a' })).stato, 200); const d = await x.scheda('Senza Sito'); assert.equal(d.copertina, 'https://uno.test/cop/a'); assert.ok(d.capitoli.every((c: any) => c.lettoIl !== null))
+})
+test('stesso titolo già in libreria: si propone di unire, e si può tenere a parte', async (t) => {
+  const x = await nuova(t); await x.importa(csv({ t: 'Kite Mail', u: A })); const file = csv({ t: 'kite  mail', c: '2.0', u: 'https://due.test/b' })
+  assert.equal((await x.guarda(file))[0].gia.certa, false); await x.importa(file); assert.equal((await x.elenco()).length, 1); assert.deepEqual((await x.elenco())[0].siti, ['uno', 'due'])
+  await x.importa(csv({ t: 'Kite Mail', sito: 'Lontano' }), { aParte: true }); assert.equal((await x.elenco()).length, 2)
+})
+test('stessa serie due volte nel file: una sola in libreria, con il capitolo più avanti', async (t) => {
+  const x = await nuova(t); await x.importa(csv({ t: 'Kite Mail', c: '4.0', u: A }, { t: 'Altro Nome', c: '2.0', u: A }, { t: 'Kite Mail', c: '3.0', u: 'https://due.test/b' }))
+  assert.equal((await x.elenco()).length, 1); assert.equal((await x.elenco())[0].letto, '4'); assert.deepEqual((await x.elenco())[0].siti, ['uno', 'due'])
+})
+test('sito che non risponde: la serie resta e si completa al riavvio', async (t) => {
+  const x = await nuova(t); x.giu.add('uno'); await x.importa(csv({ t: 'Kite Mail', c: '3.0', u: A })); assert.equal((await x.scheda('Kite Mail')).copertina, null)
+  x.giu.clear(); await x.riavvia(); await x.finita(); const s = await x.scheda('Kite Mail'); assert.equal(s.copertina, 'https://uno.test/cop/a'); assert.equal(s.capitoli.length, 5)
+})
+test('prima di importare in una libreria già piena se ne salva una copia', async (t) => {
+  const x = await nuova(t), copie = () => { try { return readdirSync(join(x.dati, 'copie')) } catch { return [] } }
+  await x.importa(csv({ t: 'Kite Mail', u: A })); assert.equal(copie().length, 0); await x.importa(csv({ t: 'Paper Fox' })); assert.equal(copie().length, 1); assert.match(copie()[0]!, /^prima-dell-importazione-.*\.db$/)
+})
+test('righe non valide rifiutate senza importare le altre', async (t) => {
+  const x = await nuova(t), buona = { titolo: 'A', stato: 'lettura', etichette: [] }
+  for (const no of [{ ...buona, titolo: '' }, { ...buona, stato: 'boh' }, { ...buona, voto: 7.3 }, { ...buona, letto: 'x' }, { ...buona, altro: 1 }]) assert.equal((await x.chiedi('POST', '/api/importa', { voci: [buona, no], scarica: 'nuovi' })).stato, 400, JSON.stringify(no))
+  assert.equal((await x.chiedi('POST', '/api/importa', { voci: [buona], scarica: 'tutto' })).stato, 400); assert.deepEqual(await x.elenco(), [])
+})

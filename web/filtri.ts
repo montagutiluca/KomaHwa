@@ -4,6 +4,11 @@ import type { Accesso, Lingua, Sito } from '../comune/tipi.ts'
 import type { RigaLibreria, StatoLettura } from '../motore/libreria.ts'
 
 export const STATI: Record<StatoLettura, string> = { lettura: 'In lettura', daLeggere: 'Da leggere', pausa: 'In pausa', completata: 'Completate', abbandonata: 'Abbandonate' }
+/** Dal più alto, a mezzi punti. */
+export const VOTI = Array.from({ length: 19 }, (_, i) => 10 - i / 2)
+export const votoScritto = (v: number) => String(v).replace('.', ',')
+/** Al posto del sito nei filtri: le serie da collegare. */
+export const SENZA_SORGENTE = '-'
 export const ORDINI = { uscita: 'Ultima uscita', leggere: 'Più da leggere', lettura: 'Ultima lettura', titolo: 'Titolo', voto: 'Voto' }
 export type Filtro = { stato: StatoLettura | 'tutte'; testo: string; sito: Sito; etichetta: string; ordine: keyof typeof ORDINI; pronte: boolean; griglia: boolean; /** la ricerca resta dentro lo stato scelto */ soloStato?: boolean }
 export const VUOTO: Filtro = { stato: 'lettura', testo: '', sito: '', etichetta: '', ordine: 'uscita', pronte: false, griglia: false }
@@ -11,7 +16,7 @@ export const VUOTO: Filtro = { stato: 'lettura', testo: '', sito: '', etichetta:
 export function filtra(righe: RigaLibreria[], f: Filtro): RigaLibreria[] {
   const q = perRicerca(f.testo), nomi = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
   const per: Record<Filtro['ordine'], (r: RigaLibreria) => number> = { titolo: () => 0, uscita: (r) => r.uscitoIl ?? 0, lettura: (r) => r.lettoIl ?? 0, voto: (r) => r.voto ?? 0, leggere: (r) => r.daLeggere }
-  return righe.filter((r) => (f.stato === 'tutte' || r.stato === f.stato || (q !== '' && !f.soloStato)) && (!f.sito || r.siti.includes(f.sito)) && (!f.etichetta || r.etichette.includes(f.etichetta))
+  return righe.filter((r) => (f.stato === 'tutte' || r.stato === f.stato || (q !== '' && !f.soloStato)) && (!f.sito || (f.sito === SENZA_SORGENTE ? r.siti.length === 0 : r.siti.includes(f.sito))) && (!f.etichetta || r.etichette.includes(f.etichetta))
     && (!f.pronte || r.pronti > 0) && (!q || [r.titolo, ...r.titoliAlt].some((t) => perRicerca(t).includes(q)))).sort((a, b) => per[f.ordine](b) - per[f.ordine](a) || nomi.compare(a.titolo, b.titolo))
 }
 

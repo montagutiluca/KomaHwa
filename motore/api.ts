@@ -20,6 +20,7 @@ import type { Copertine } from './copertine.ts'
 import type { Fonti } from './fonti.ts'
 import type { Doppie } from './copie-doppie.ts'
 import { AUTOMATICHE, type Automatica } from '../comune/scelta-fonte.ts'
+import type { Importazione, Voce } from './importa.ts'
 import type { Lettura } from './lettura.ts'
 import { chiaveTitolo, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
 import type { Qualita } from './qualita.ts'
@@ -27,7 +28,7 @@ import type { Tagli } from './tagli.ts'
 import type { Uscite } from './uscite.ts'
 
 export type Parti = {
-  db: DatabaseSync; archivio: Archivio; coda: Coda; libreria: Libreria; fonti: Fonti; qualita: Qualita; campioni: ProveVisive; tagli: Tagli; lettura: Lettura; doppie: Doppie; copertine: Copertine; consegna: Consegna
+  db: DatabaseSync; archivio: Archivio; coda: Coda; libreria: Libreria; fonti: Fonti; qualita: Qualita; campioni: ProveVisive; tagli: Tagli; lettura: Lettura; doppie: Doppie; copertine: Copertine; consegna: Consegna; importazione: Importazione
   aggiorna(serie: number): Promise<{ nuovi: number[]; errori: ErroreSito[] }>; uscite: Uscite
   ora(): number; versione: string; cartellaArchivio: string
   /** Nomi con cui l'app può essere aperta, oltre a questo computer. */
@@ -55,6 +56,7 @@ const tipoDi = (b: Buffer) => TIPI.find(([, f]) => f(b))?.[0] ?? null
 // Schemi: ciò che non è previsto viene rifiutato, non ignorato.
 const id = { type: 'integer', minimum: 1 }, testo = { type: 'string', minLength: 1, maxLength: 500 }, sito = { type: 'string', pattern: '^[a-z][a-z0-9]{1,19}$' }
 const lingue = { type: 'array', items: { enum: LINGUE }, minItems: 1, maxItems: 2, uniqueItems: true }, ids = { type: 'array', items: id, minItems: 1, maxItems: 20_000 }, scarica = { enum: ['tutto', 'nuovi', 'avvisa'] }
+const stato = { enum: ['lettura', 'daLeggere', 'pausa', 'completata', 'abbandonata'] }, voto = { type: 'number', minimum: 1, maximum: 10, multipleOf: 0.5 }, etichette = { type: 'array', items: { type: 'string', minLength: 1, maxLength: 40 }, maxItems: 30, uniqueItems: true }
 const oggetto = (properties: object, required = Object.keys(properties)) => ({ type: 'object', additionalProperties: false, properties, required })
 const conId = { params: oggetto({ id }) }, punto = { pagina: { type: 'integer', minimum: 0 }, frazione: { type: 'number', minimum: 0, maximum: 1 } }
 const PREDEFINITE = { scarica: 'nuovi' as ModoScarica }
@@ -184,7 +186,7 @@ export function creaApp(p: Parti): Api {
     }
   })
   app.patch<{ Params: { id: number }; Body: { stato?: StatoLettura; voto?: number | null; note?: string | null; etichette?: string[]; scarica?: ModoScarica } }>('/api/serie/:id', {
-    schema: { ...conId, body: { ...oggetto({ stato: { enum: ['lettura', 'daLeggere', 'pausa', 'completata', 'abbandonata'] }, voto: { anyOf: [{ type: 'integer', minimum: 1, maximum: 10 }, { type: 'null' }] }, note: { type: ['string', 'null'], maxLength: 5000 }, etichette: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 40 }, maxItems: 30, uniqueItems: true }, scarica }, []), minProperties: 1 } },
+    schema: { ...conId, body: { ...oggetto({ stato, voto: { anyOf: [voto, { type: 'null' }] }, note: { type: ['string', 'null'], maxLength: 5000 }, etichette, scarica }, []), minProperties: 1 } },
   }, async (r) => {
     serieO404(r.params.id)
     for (const [k, v] of Object.entries(r.body)) db.prepare(`UPDATE serie SET ${k} = ? WHERE id = ?`).run(Array.isArray(v) ? JSON.stringify(v) : v, r.params.id) // k viene dallo schema
@@ -204,6 +206,12 @@ export function creaApp(p: Parti): Api {
 
   app.get<{ Params: { id: number } }>('/api/serie/:id/doppie', { schema: conId }, async (r) => { serieO404(r.params.id); return p.doppie.elenco(r.params.id) })
   app.post<{ Params: { id: number }; Body: { tieni: number[] } }>('/api/serie/:id/doppie', { schema: { ...conId, body: oggetto({ tieni: ids }) } }, async (r) => { serieO404(r.params.id); const x = await p.doppie.tieni(r.params.id, r.body.tieni); if (x.tolte) avvisa('serie'); return x })
+
+  // ---- Importazione da Kenmei: prima si guarda, poi si salva
+  const voce = oggetto({ titolo: testo, stato, voto, letto: { type: 'string', pattern: '^\\d{1,6}(\\.\\d{1,4})?$' }, lettoIl: { type: 'integer', minimum: 0 }, note: { type: 'string', maxLength: 4000 }, etichette, sito: { type: 'string', maxLength: 100 }, indirizzo: { type: 'string', pattern: '^https?://', maxLength: 500 }, aParte: { type: 'boolean' } }, ['titolo', 'stato', 'etichette'])
+  app.post<{ Body: { testo: string } }>('/api/importa/anteprima', { bodyLimit: 8 * 1024 ** 2, schema: { body: oggetto({ testo: { type: 'string' } }) } }, async (r) => ({ righe: p.importazione.anteprima(r.body.testo) }))
+  app.post<{ Body: { voci: Voce[]; scarica: 'nuovi' | 'avvisa' } }>('/api/importa', { bodyLimit: 8 * 1024 ** 2, schema: { body: oggetto({ voci: { type: 'array', items: voce, minItems: 1, maxItems: 10_000 }, scarica: { enum: ['nuovi', 'avvisa'] } }) } }, async (r) => p.importazione.importa(r.body.voci, r.body.scarica))
+  app.get('/api/importa', async () => p.importazione.stato())
 
   // ---- Sorgenti, lingue e qualità di una serie
   const riscegli = (serie: number) => coda.riscegli(serie, libreria.scelta(serie))
@@ -317,7 +325,7 @@ export function creaApp(p: Parti): Api {
   // ---- Capitoli salvati a mano: arrivano dalla finestra dell'app
   const { consegna } = p, vista = { bodyLimit: 8 * 1024 ** 2, schema: { body: oggetto({ sito, indirizzo: { ...testo, maxLength: 2000 }, html: { type: 'string', maxLength: 8 * 1024 ** 2 } }) } }, byte = (b: unknown) => { if (!Buffer.isBuffer(b)) throw new ErroreUtente('Manca l’immagine'); return b }
   app.get('/api/consegna/stato', async () => ({ versione: p.versione, fonti: fonti.elenco().filter((f) => f.modo === 'mano' && f.domini).map((f) => ({ id: f.id, nome: f.nome, domini: f.domini })) }))
-  app.post<{ Body: Vista }>('/api/consegna/guarda', vista, async (r) => { const x = consegna.guarda(r.body); if (x.tipo === 'serie' && x.serie !== undefined) { avvisa('serie'); if (x.nuovi) avvisa('novita') } return x })
+  app.post<{ Body: Vista }>('/api/consegna/guarda', vista, async (r) => { const x = await consegna.guarda(r.body); if (x.tipo === 'serie' && x.serie !== undefined) { avvisa('serie'); if (x.nuovi) avvisa('novita') } return x })
   app.post<{ Body: Vista }>('/api/consegna/serie', vista, async (r) => { const x = await consegna.serie(r.body); avvisa('serie'); return x })
   app.post<{ Body: Vista }>('/api/consegna', vista, async (r) => consegna.apri(r.body))
   app.put<{ Params: { codice: string; n: number } }>('/api/consegna/:codice/:n', { bodyLimit: 50 * 1024 ** 2, schema: { params: oggetto({ codice, n: { type: 'integer', minimum: 0 } }) } }, async (r) => { await consegna.scrivi(r.params.codice, r.params.n, byte(r.body)); return { ok: true } })

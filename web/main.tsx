@@ -9,6 +9,7 @@ import { Barra } from './Barra.tsx'
 import { A, ConAvvisi, Ic, Marchio, Riparo, ricordaLibreria, useIndirizzo, vai, type Icona } from './base.tsx'
 import { Download } from './Download.tsx'
 import { daIndirizzo, inIndirizzo } from './filtri.ts'
+import { Importa } from './Importa.tsx'
 import { Impostazioni } from './Impostazioni.tsx'
 import { Lettore } from './Lettore.tsx'
 import { Libreria } from './Libreria.tsx'
@@ -39,7 +40,7 @@ function App() {
       <div className="azioni"><button className="b solo" aria-label={scuro ? 'Passa al tema chiaro' : 'Passa al tema scuro'} onClick={() => applicaTema(scuro ? 'chiaro' : 'scuro')}><Ic n={scuro ? 'sole' : 'luna'} /></button></div></div></header>
     <main id="contenuto" tabIndex={-1} style={{ outline: 0 }}>
       {coda && !coda.archivio && <div className="nota err" role="alert" style={{ marginBottom: 16 }}><Ic n="attenzione" /><span><b>Cartella dell’archivio non raggiungibile.</b> Ricollega il disco o riavvia il NAS. I tuoi capitoli non sono stati toccati, i download riprendono da soli.</span></div>}
-      {qui === '/' ? <Libreria filtro={filtro} /> : id ? <Serie key={id} id={+id} /> : qui === '/novita' ? <Novita /> : qui === '/download' ? <Download /> : qui === '/impostazioni' ? <Impostazioni />
+      {qui === '/' ? <Libreria filtro={filtro} /> : id ? <Serie key={id} id={+id} /> : qui === '/novita' ? <Novita /> : qui === '/download' ? <Download /> : qui === '/impostazioni' ? <Impostazioni /> : qui === '/importa' ? <Importa />
         : <div className="vuoto"><h1>Pagina non trovata</h1><p>L’indirizzo non corrisponde a nessuna schermata.</p><A className="b pieno" href="/">Vai alla libreria</A></div>}
     </main>
     <nav className="sotto" aria-label="Sezioni">{voci('')}</nav>

@@ -23,7 +23,7 @@ export type PaginaVista =
   | { tipo: 'capitolo'; serie: SerieTrovata; capitolo: CapitoloTrovato; pagine: PaginaRemota[] }
   | { tipo: 'altro'; /** perché non si può salvare, se la persona potrebbe aspettarselo */ motivo?: string; /** selettore dei riquadri da portare in vista, uno alla volta, per far comparire le pagine che mancano */ scorri?: string }
 /** Lettura di un sito da salvare a mano. Riceve l'HTML già mostrato e non fa richieste. */
-export type Cattura = { /** pagina da cui si parte */ inizio: string; /** domini in cui si può navigare e da cui arrivano le immagini */ domini: string[]; leggi(html: string, indirizzo: string): PaginaVista }
+export type Cattura = { /** pagina da cui si parte */ inizio: string; /** domini in cui si può navigare e da cui arrivano le immagini */ domini: string[]; leggi(html: string, indirizzo: string): PaginaVista; /** da un indirizzo della serie al suo riferimento, senza aprire il sito */ riconosci?(indirizzo: string): string | null }
 
 export type Contesto = { rete: Rete; ora(): number; attendi(ms: number): Promise<void> }
 /** `crea` manca nei siti manuali: i capitoli li salva la persona. */

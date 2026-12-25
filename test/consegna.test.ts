@@ -49,7 +49,7 @@ test('troppe pagine, domini estranei e siti sconosciuti rifiutati; una consegna 
 test('la barra sa cosa c’è nella pagina; aprire la serie seguita aggiorna l’elenco dei capitoli', async (t) => {
   const x = await nuova(t), serie = (...c: ReturnType<typeof C>[]) => x.vista({ tipo: 'serie', serie: SERIE, capitoli: c }), guarda = async (b: object) => (await x.chiedi('POST', '/api/consegna/guarda', b)).j
   assert.deepEqual(await guarda(serie(C('1'))), { tipo: 'serie', titolo: 'Prova', capitoli: 1 }); assert.deepEqual((await x.chiedi('GET', '/api/serie')).j, [])
-  const s = (await x.chiedi('POST', '/api/consegna/serie', serie(C('1')))).j.serie; assert.deepEqual(await guarda(serie(C('1'), C('2'), C('3', 'pagamento'))), { tipo: 'serie', titolo: 'Prova', capitoli: 3, serie: s, nuovi: 1 })
+  const s = (await x.chiedi('POST', '/api/consegna/serie', serie(C('1')))).j.serie; assert.deepEqual(await guarda(serie(C('1'), C('2'), C('3', 'pagamento'))), { tipo: 'serie', titolo: 'Prova', capitoli: 3, serie: s, nuovi: 1, copertina: SERIE.copertina })
   assert.deepEqual((await x.chiedi('GET', '/api/novita')).j.righe.map((r: any) => [r.numero, r.stato]), [['2', 'da salvare a mano']]); assert.deepEqual(await guarda(x.vista(CAP('2'))), { tipo: 'capitolo', titolo: 'Prova', numero: '2', pagine: 3, serie: s })
   assert.equal((await guarda(x.vista({ tipo: 'altro' }))).tipo, 'altro')
 })

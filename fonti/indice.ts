@@ -16,7 +16,7 @@ import type { Pacchetto } from './tipi.ts'
 // Regole: un `id` non cambia mai, neppure se il sito cambia indirizzo; i `ref` non contengono il dominio;
 // da qui si importa solo da `comune/`, e da `motore/` solo tipi.
 const pacchetto: Pacchetto = {
-  versione: '2026.12.25.1', contratto: 1,
+  versione: '2026.12.25.2', contratto: 1,
   fonti: [
     { id: 'flame', nome: 'Flame', modo: 'auto', crea: (c) => creaFlame(c.rete, c.ora) },
     { id: 'mangadex', nome: 'MangaDex', modo: 'auto', crea: (c) => creaMangaDex(c.rete, c) },

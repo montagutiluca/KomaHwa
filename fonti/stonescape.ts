@@ -12,6 +12,7 @@ const SITO = 'https://stonescape.xyz', IMMAGINI = SITO + '/pub/public-content/'
 /** StoneScape si legge solo nella finestra aperta dalla persona. Immagini ed elenco compaiono scorrendo. */
 export const creaStoneScape = (ora: () => number): Cattura => ({
   inizio: SITO + '/browse', domini: ['stonescape.xyz', '*.stonescape.xyz'],
+  riconosci: (u) => /^https:\/\/(?:www\.)?stonescape\.xyz\/series\/([\w-]+)(?:[/?#]|$)/.exec(u.trim())?.[1] ?? null,
   leggi(html, indirizzo) {
     const m = /^https:\/\/(?:www\.)?stonescape\.xyz\/series\/([\w-]+)(?:\/(ch-[\w.-]+))?\/?(?:[?#]|$)/.exec(indirizzo)
     if (!m) return { tipo: 'altro' }

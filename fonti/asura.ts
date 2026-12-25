@@ -20,6 +20,7 @@ const data = (s?: string) => { const n = Date.parse(s ?? ''); return n > 0 ? { u
 /** Asura si legge solo nella finestra aperta dalla persona: nessuna richiesta parte da qui. */
 export const creaAsura = (ora: () => number): Cattura => ({
   inizio: SITO + '/comics', domini: ['asurascans.com', '*.asurascans.com'],
+  riconosci: (u) => /^https:\/\/(?:www\.)?asurascans\.com\/comics\/([\w-]+)(?:[/?#]|$)/.exec(u.trim())?.[1]?.replace(/-[\da-f]{8}$/, '') ?? null,
   leggi(html, indirizzo) {
     const m = /^https:\/\/(?:www\.)?asurascans\.com\/comics\/([\w-]+)(?:\/chapter\/([\w.-]+))?\/?(?:[?#]|$)/.exec(indirizzo)
     if (!m) return { tipo: 'altro' }

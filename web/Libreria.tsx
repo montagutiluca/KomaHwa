@@ -3,10 +3,10 @@ import type { RigaLibreria, StatoLettura } from '../motore/libreria.ts'
 import { Aggiungi } from './Aggiungi.tsx'
 import { chiama, useDati, type StatoFonti } from './api.ts'
 import { A, Copertina, Errore, Ic, Marchio, Ossa, quando, useAvviso, useAzione, vai } from './base.tsx'
-import { filtra, inIndirizzo, ORDINI, STATI, VUOTO, type Filtro } from './filtri.ts'
+import { filtra, inIndirizzo, ORDINI, SENZA_SORGENTE, STATI, votoScritto, VUOTO, type Filtro } from './filtri.ts'
 
 const Koma = ({ s }: { s: RigaLibreria }) => s.daLeggere > 0 && <div className="koma" role="img" aria-label={`${s.daLeggere} da leggere, ${s.pronti} nell’archivio`}>{Array.from({ length: Math.min(s.daLeggere, 9) }, (_, i) => <i key={i} className={i < s.pronti ? 'p' : ''} />)}{s.daLeggere > 9 && <span>+{s.daLeggere - 9}</span>}</div>
-const Avanzamento = ({ s }: { s: RigaLibreria }) => s.ultimo === undefined ? <span className="sec">Nessun capitolo</span> : <><b>{s.letto === undefined ? 'Da iniziare' : `Cap. ${s.letto}`}</b> <span className="sec">{s.letto === undefined ? `${s.ultimo} usciti` : `di ${s.ultimo}`}</span></>
+const Avanzamento = ({ s }: { s: RigaLibreria }) => s.ultimo === undefined ? s.letto === undefined ? <span className="sec">Nessun capitolo</span> : <b>Cap. {s.letto}</b> : <><b>{s.letto === undefined ? 'Da iniziare' : `Cap. ${s.letto}`}</b> <span className="sec">{s.letto === undefined ? `${s.ultimo} usciti` : `di ${s.ultimo}`}</span></>
 const Azione = ({ s }: { s: RigaLibreria }) => {
   const c = s.aMeta || s.letto !== undefined ? 'Continua' : 'Leggi'
   return s.pronti > 0 || s.aMeta ? <A className="b mite" href={`/leggi/${s.id}`} aria-label={`${c}: ${s.titolo}`}><Ic n="leggi" /><span>{c}</span></A> : <A className="b bordo" href={`/serie/${s.id}`} aria-label={`Apri ${s.titolo}`}><Ic n="avanti" /><span>Apri</span></A>
@@ -35,7 +35,7 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
     const n = e.reduce((a, x) => a + x.nuovi, 0), male = e.filter((x) => x.errori.length).length; avviso(`${n ? `${n} nuovi capitoli.` : 'Nessun nuovo capitolo.'}${male ? ` ${male} serie non aggiornate del tutto.` : ''}`)
   })
 
-  if (dati?.length === 0) return <><div className="vuoto"><Marchio className="g" /><h1>La tua libreria è vuota</h1><p>Cerca un titolo oppure incolla l’indirizzo di una serie.</p><button className="b pieno" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button></div>{aggiungi && <Aggiungi chiudi={() => setAggiungi(false)} />}</>
+  if (dati?.length === 0) return <><div className="vuoto"><Marchio className="g" /><h1>La tua libreria è vuota</h1><p>Cerca un titolo oppure incolla l’indirizzo di una serie.</p><div className="fila" style={{ justifyContent: 'center' }}><button className="b pieno" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button><A className="b bordo" href="/importa">Importa da Kenmei</A></div></div>{aggiungi && <Aggiungi chiudi={() => setAggiungi(false)} />}</>
   const casella = (s: RigaLibreria) => <input type="checkbox" aria-label={`Seleziona ${s.titolo}`} checked={scelti.has(s.id)} onChange={(e) => tocca(s.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />
   return <>
     <div className="fila"><h1>{filtro.stato === 'tutte' ? 'Tutte le serie' : STATI[filtro.stato]}</h1>{dati && <span className="et">{righe.length} serie</span>}<button className="b pieno spinge" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button></div>
@@ -43,7 +43,7 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
     <div className="filtri">
       <select aria-label="Stato" value={filtro.stato} onChange={(e) => con({ stato: e.target.value as Filtro['stato'] })}>{Object.entries(STATI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="tutte">Tutte</option></select>
       <select aria-label="Ordina" value={filtro.ordine} onChange={(e) => con({ ordine: e.target.value as Filtro['ordine'] })}>{Object.entries(ORDINI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-      <select aria-label="Sorgente" value={filtro.sito} onChange={(e) => con({ sito: e.target.value })}><option value="">Tutte le sorgenti</option>{siti.map((s) => <option key={s} value={s}>{nome(s)}</option>)}</select>
+      <select aria-label="Sorgente" value={filtro.sito} onChange={(e) => con({ sito: e.target.value })}><option value="">Tutte le sorgenti</option>{siti.map((s) => <option key={s} value={s}>{nome(s)}</option>)}{(dati?.some((r) => !r.siti.length) || filtro.sito === SENZA_SORGENTE) && <option value={SENZA_SORGENTE}>Senza sorgente</option>}</select>
       {etichette.length > 0 && <select aria-label="Etichetta" value={filtro.etichetta} onChange={(e) => con({ etichetta: e.target.value })}><option value="">Tutte le etichette</option>{etichette.map((s) => <option key={s}>{s}</option>)}</select>}
       <button className="b bordo" aria-pressed={filtro.pronte} onClick={() => con({ pronte: !filtro.pronte })}>Pronte da leggere</button>
       {!filtro.griglia && <button className="b" aria-pressed={scegli} onClick={() => scegli ? esci() : setScegli(true)}>Seleziona</button>}
@@ -53,7 +53,7 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
     {!dati ? !errore && <Ossa /> : !righe.length ? <div className="vuoto"><h2>Nessuna serie trovata</h2><p>Prova con un altro titolo, anche alternativo, o togli i filtri.</p><button className="b bordo" onClick={() => vai('/' + inIndirizzo({ ...VUOTO, stato: 'tutte', griglia: filtro.griglia }), true)}>Mostra tutte le serie</button></div>
       : filtro.griglia ? <ul className="griglia">{righe.map((s) => <li key={s.id}><A href={`/serie/${s.id}`}><span className="cop"><Copertina s={s} /></span><span className="tit">{s.titolo}</span></A><div className="sec"><Avanzamento s={s} /></div><Koma s={s} /></li>)}</ul>
       : <div className={`elenco ${scegli ? 'scegliendo' : ''}`}><ul>{righe.map((s) => <li key={s.id} className={`riga ${scelti.has(s.id) ? 'scelta' : ''}`}>{casella(s)}<A className="cop" href={`/serie/${s.id}`} tabIndex={-1} aria-hidden="true"><Copertina s={s} /></A>
-        <div><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><div className="sec">{s.siti.map(nome).join(', ')}{s.uscitoIl !== undefined && ` · Uscito ${quando(s.uscitoIl)}`}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${s.voto}`}><Ic n="stella" />{s.voto}</span>}</div>
+        <div><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><div className="sec">{s.siti.map(nome).join(', ') || 'Senza sorgente'}{s.uscitoIl !== undefined && ` · Uscito ${quando(s.uscitoIl)}`}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${votoScritto(s.voto)}`}><Ic n="stella" />{votoScritto(s.voto)}</span>}</div>
         <div className="cap"><Avanzamento s={s} /><Koma s={s} /></div><Azione s={s} /></li>)}</ul></div>}
     {visibili.length > 0 && <div className="barra-scelta" role="toolbar" aria-label="Azioni sulle serie scelte"><b>{visibili.length} {visibili.length === 1 ? 'scelta' : 'scelte'}</b>
       <button className="b" disabled={attesa} aria-label="Cerca nuovi capitoli" onClick={aggiorna}><Ic n="riprova" /><span>Cerca nuovi capitoli</span></button>

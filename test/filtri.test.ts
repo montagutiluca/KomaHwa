@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { daIndirizzo, filtra, fontiInOrdine, inIndirizzo, statoCapitolo, VUOTO, type Filtro } from '../web/filtri.ts'
+import { daIndirizzo, filtra, fontiInOrdine, inIndirizzo, SENZA_SORGENTE, statoCapitolo, VUOTO, type Filtro } from '../web/filtri.ts'
 import type { RigaLibreria } from '../motore/libreria.ts'
 
 const R = (id: number, titolo: string, x: Partial<RigaLibreria> = {}): RigaLibreria => ({ id, titolo, titoliAlt: [], stato: 'lettura', etichette: [], siti: ['flame'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0, ...x })
@@ -28,4 +28,8 @@ test('a pari stato si mostra la sorgente che userebbe il motore: quella scelta, 
   const auto = (sito: string) => ({ sito, modo: 'auto' as const }), s = { fonte: null, automatica: 'qualita' as const, lingue: ['en' as const], piattaforme: [{ sito: 'a', lingua: 'en' as const, liberi: 90 }, { sito: 'b', lingua: 'en' as const, liberi: 5 }], collegamenti: [auto('a'), auto('b'), auto('c')], qualita: [q('a', 50), q('b', 90), q('c', 95, true)] }
   assert.deepEqual(fontiInOrdine(s), ['b', 'a', 'c']); assert.deepEqual(fontiInOrdine({ ...s, fonte: 'c' }), ['c', 'a', 'b']); assert.deepEqual(fontiInOrdine({ ...s, qualita: [] }), ['a', 'b', 'c']); assert.deepEqual(fontiInOrdine(s, 'comoda'), ['a', 'b', 'c'])
   assert.equal(statoCapitolo([k('a'), k('b')], ['en'], ['b', 'a']).copia!.sito, 'b'); assert.equal(statoCapitolo([k('a', 'archiviata'), k('b')], ['en'], ['b', 'a']).copia!.sito, 'a')
+})
+test('le serie senza sorgente si trovano con il loro filtro', () => {
+  const r = [{ id: 1, titolo: 'A', titoliAlt: [], stato: 'lettura', etichette: [], siti: [], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }, { id: 2, titolo: 'B', titoliAlt: [], stato: 'lettura', etichette: [], siti: ['uno'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }] as RigaLibreria[]
+  assert.deepEqual(filtra(r, { ...VUOTO, sito: SENZA_SORGENTE }).map((x) => x.id), [1]); assert.deepEqual(filtra(r, VUOTO).length, 2)
 })

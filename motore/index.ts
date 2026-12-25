@@ -18,6 +18,7 @@ import { creaDoppie } from './copie-doppie.ts'
 import { creaCopertine } from './copertine.ts'
 import { apriDb } from './db.ts'
 import { creaFonti, type Pacchetto } from './fonti.ts'
+import { creaImportazione } from './importa.ts'
 import { creaLettura } from './lettura.ts'
 import { creaLibreria } from './libreria.ts'
 import { creaQualita } from './qualita.ts'
@@ -56,17 +57,17 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; ch
   const aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
   const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
   await consegna.svuota()
-  const lettura = creaLettura({ db, ora })
+  const lettura = creaLettura({ db, ora }), importazione = creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, copie: join(dati, 'copie'), cambiata: () => api?.avvisa('serie') })
   api = creaApp({
-    db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), copertine, consegna,
+    db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), copertine, consegna, importazione,
     aggiorna, uscite, ora, versione: pacco.version, cartellaArchivio: cartella, nomi: o.ambiente.nomi ?? [], ...(o.ambiente.proxy && { proxy: o.ambiente.proxy }), ...(o.ambiente.nomeHttps && { nomeHttps: o.ambiente.nomeHttps }), ...(o.ambiente.password && { accesso: creaAccesso({ file: join(dati, 'accesso.json'), ora, codice: o.codice ?? ((c) => console.log(`Primo accesso. Codice per creare la password: ${c}`)) }) }), ...(o.web && { web: o.web }), ...(o.gettone && { gettone: o.gettone }),
   })
   await api.app.ready()
   // Sorgenti con capitoli già in archivio e mai misurate: salvati a mano prima di questa versione, o libreria ricostruita.
   for (const x of db.prepare(`SELECT DISTINCT c.serie, k.lingua FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito
     WHERE k.stato = 'archiviata' AND NOT EXISTS (SELECT 1 FROM qualita q WHERE q.serie = c.serie AND q.sito = k.sito AND q.lingua = k.lingua)`).all()) valuta(Number(x.serie), x.lingua as Lingua)
-  coda.avvia(); uscite.avvia()
+  coda.avvia(); uscite.avvia(); importazione.avvia()
   const svuota = () => void archivio.svuotaCestino(ora() - 30 * GIORNO).catch((e) => console.error('Cestino:', e)), giro = setInterval(svuota, GIORNO)
   giro.unref(); svuota()
-  return { app: api.app, async chiudi() { chiuso = true; clearInterval(giro); await api!.app.close(); await Promise.all([uscite.ferma(), coda.ferma()]); await campioni.svuota().catch(() => {}); db.close() } }
+  return { app: api.app, async chiudi() { chiuso = true; clearInterval(giro); await api!.app.close(); await Promise.all([uscite.ferma(), coda.ferma(), importazione.ferma()]); await campioni.svuota().catch(() => {}); db.close() } }
 }

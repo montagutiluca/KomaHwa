@@ -31,6 +31,7 @@ export function creaFinestraSito(o: { fonte: { id: string; nome: string; inizio:
       // Rileggendo la stessa serie, i capitoli nuovi già contati restano nel conto.
       if (g.tipo === 'serie' && pagina?.tipo === 'serie' && pagina.serie === g.serie && pagina.nuovi) g.nuovi = (g.nuovi ?? 0) + pagina.nuovi
       pagina = g; manda()
+      if (g.tipo === 'serie' && g.serie !== undefined) await copertina(g.serie, g.copertina)
       if (g.tipo === 'altro' && !g.motivo && ancora) sveglia = setTimeout(() => void guarda(false), 2500) // la pagina può completarsi dopo
     } catch (e) { if (!finita && n === giro) errore(e) }
   }

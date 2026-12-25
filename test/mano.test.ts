@@ -76,3 +76,9 @@ test('un indirizzo non cifrato dello stesso sito si apre cifrato, gli altri no',
   const d = ['a.test', '*.a.test']; assert.equal(cifrato('http://a.test/series/?x=1', d), 'https://a.test/series/?x=1'); assert.equal(cifrato('http://www.a.test/', d), 'https://www.a.test/')
   for (const u of ['http://b.test/', 'http://a.test:8080/', 'file:///c', 'boh', 'http://u:p@a.test/']) assert.equal(cifrato(u, d), undefined, u)
 })
+test('dal solo indirizzo si riconosce la serie dei siti a mano, senza aprirli', () => {
+  const c = (id: string) => pacchetto.fonti.find((f) => f.id === id)!.cattura!({ ora } as never).riconosci!
+  assert.equal(c('asura')('https://asurascans.com/comics/paper-tiger'), 'paper-tiger'); assert.equal(c('asura')('https://asurascans.com/comics/paper-tiger-0a1b2c3d/chapter/4'), 'paper-tiger')
+  assert.equal(c('hive')(HIVE + '/chapter-1'), 'midnight-canteen'); assert.equal(c('ksgroup')(KS), 'tsuki-no-ura-no-tegami'); assert.equal(c('stonescape')(ST), 'paper-comet-express-4040')
+  for (const id of ['asura', 'hive', 'ksgroup', 'stonescape']) for (const u of ['https://altro.test/comics/a', 'https://asurascans.com/', '']) assert.equal(c(id)(u), null)
+})

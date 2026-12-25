@@ -13,6 +13,10 @@ export type Piattaforma = { sito: Sito; lingua: Lingua; totale: number; liberi: 
 export interface Libreria {
   aggiungi(t: SerieTrovata, scarica: ModoScarica, lingue?: Lingua[]): number
   collega(serie: number, t: SerieTrovata): void
+  /** Titoli alternativi e, se manca, copertina. */
+  completa(serie: number, t: SerieTrovata): void
+  /** Letti tutti i capitoli fino a `numero`, anche quelli che si conosceranno dopo. Non torna mai indietro: false se si era già lì. */
+  lettoFino(serie: number, numero: string, quando: number): boolean
   /** Una serie della libreria con uno dei titoli di `t` e non ancora collegata a quel sito. */
   simile(t: SerieTrovata, titoli?: ReturnType<typeof titoliDi>): { id: number; titolo: string } | undefined
   /** Un solo capitolo, salvato a mano: non conta come uscita e non dice nulla sugli altri. */
@@ -44,6 +48,9 @@ export function titoliDi(db: DatabaseSync): Map<string, { id: number; titolo: st
   return m
 }
 
+/** Fino all'avanzamento importato il capitolo nasce già letto. */
+const NUOVO = 'INSERT OR IGNORE INTO capitolo (serie, numero, ordine, titolo, uscitoIl, lettoIl) SELECT id, ?2, ?3, ?4, ?5, iif(?3 <= lettoFino, lettoFinoIl, NULL) FROM serie WHERE id = ?1'
+
 export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }: { db: DatabaseSync; ora(): number; manuale(sito: Sito): boolean; /** è ancora fra le fonti dell'app */ presente?(sito: Sito): boolean; accoda(copia: number): void }): Libreria {
   const proprietaria = (t: SerieTrovata) => db.prepare('SELECT serie FROM collegamento WHERE sito = ? AND ref = ?').get(t.sito, t.ref)?.serie as number | undefined
   const conSito = (serie: number, sito: Sito) => !!db.prepare('SELECT 1 FROM collegamento WHERE serie = ? AND sito = ?').get(serie, sito)
@@ -53,21 +60,33 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
     if (di === serie) return
     if (di !== undefined) throw new ErroreUtente('Questa sorgente è già collegata a un’altra serie')
     if (conSito(serie, t.sito)) throw new ErroreUtente('La serie è già collegata a un’altra voce dello stesso sito')
-    const s = db.prepare('SELECT titolo, titoliAlt FROM serie WHERE id = ?').get(serie)
-    if (!s) throw new ErroreUtente('La serie non esiste')
+    if (!db.prepare('SELECT 1 FROM serie WHERE id = ?').get(serie)) throw new ErroreUtente('La serie non esiste')
     transazione(db, () => {
       db.prepare('INSERT INTO collegamento (serie, sito, ref, indirizzo, ordine) VALUES (?, ?, ?, ?, (SELECT coalesce(max(ordine) + 1, 0) FROM collegamento WHERE serie = ?))').run(serie, t.sito, t.ref, t.indirizzo, serie)
-      const alt = new Set([...JSON.parse(String(s.titoliAlt)) as string[], t.titolo, ...t.titoliAlt]); alt.delete(String(s.titolo))
-      db.prepare('UPDATE serie SET titoliAlt = ? WHERE id = ?').run(JSON.stringify([...alt]), serie)
+      completa(serie, t)
     })
+  }
+  function completa(serie: number, t: SerieTrovata) {
+    const s = db.prepare('SELECT titolo, titoliAlt FROM serie WHERE id = ?').get(serie)
+    if (!s) return
+    const alt = new Set([...JSON.parse(String(s.titoliAlt)) as string[], t.titolo, ...t.titoliAlt]); alt.delete(String(s.titolo))
+    db.prepare('UPDATE serie SET titoliAlt = ?, copertina = coalesce(copertina, ?) WHERE id = ?').run(JSON.stringify([...alt]), t.copertina ?? null, serie)
   }
 
   const libreria: Libreria = {
-    collega,
+    collega, completa,
+    lettoFino: (serie, numero, quando) => transazione(db, () => {
+      const n = numeroPulito(numero), ordine = Number.parseFloat(n) || 0
+      if (ordine <= (db.prepare('SELECT max(ordine) n FROM capitolo WHERE serie = ? AND lettoIl IS NOT NULL').get(serie)!.n as number ?? -1)) return false
+      db.prepare('UPDATE serie SET lettoFino = ?, lettoFinoIl = ? WHERE id = ?').run(ordine, quando, serie)
+      db.prepare(NUOVO).run(serie, n, ordine, null, null)
+      db.prepare('UPDATE capitolo SET lettoIl = ? WHERE serie = ? AND ordine <= ? AND lettoIl IS NULL').run(quando, serie, ordine)
+      return true
+    }),
     simile: (t, m = titoliDi(db)) => [t.titolo, ...t.titoliAlt].map((x) => m.get(chiaveTitolo(x))).find((x) => x && !conSito(x.id, t.sito)),
     registra: (serie, sito, c) => transazione(db, () => {
       const numero = numeroPulito(c.numero), lingua = c.lingua ?? 'en', chiave = [sito, c.gruppo ?? '', lingua] as const
-      db.prepare('INSERT OR IGNORE INTO capitolo (serie, numero, ordine, titolo, uscitoIl) VALUES (?, ?, ?, ?, ?)').run(serie, numero, Number.parseFloat(numero) || 0, c.titolo ?? null, c.uscitoIl ?? null)
+      db.prepare(NUOVO).run(serie, numero, Number.parseFloat(numero) || 0, c.titolo ?? null, c.uscitoIl ?? null)
       const capitolo = db.prepare('SELECT id FROM capitolo WHERE serie = ? AND numero = ?').get(serie, numero)!.id as number
       db.prepare(`INSERT INTO copia (capitolo, sito, gruppo, lingua, ref, indirizzo, stato) VALUES (?, ?, ?, ?, ?, ?, 'da salvare a mano')
         ON CONFLICT (capitolo, sito, gruppo, lingua) DO UPDATE SET ref = excluded.ref, indirizzo = excluded.indirizzo, accesso = 'libero'`).run(capitolo, ...chiave, c.ref, c.indirizzo)
@@ -103,7 +122,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
       const lingue = JSON.parse(s.lingue) as Lingua[], visti = new Set<number>(), nuovi = new Map<number, Set<Lingua>>()
       const libera = db.prepare("SELECT 1 FROM copia WHERE capitolo = ? AND lingua = ? AND accesso = 'libero' LIMIT 1")
       const nota = db.prepare('SELECT 1 FROM copia WHERE capitolo = ? AND sito = ? LIMIT 1')
-      const capNuovo = db.prepare('INSERT OR IGNORE INTO capitolo (serie, numero, ordine, titolo, uscitoIl) VALUES (?, ?, ?, ?, ?)'), capDi = db.prepare('SELECT id FROM capitolo WHERE serie = ? AND numero = ?')
+      const capNuovo = db.prepare(NUOVO), capDi = db.prepare('SELECT id FROM capitolo WHERE serie = ? AND numero = ?')
       const copia = db.prepare(`INSERT INTO copia (capitolo, sito, gruppo, lingua, ref, indirizzo, accesso, stato) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (capitolo, sito, gruppo, lingua) DO UPDATE SET ref = excluded.ref, indirizzo = excluded.indirizzo, accesso = excluded.accesso`)
       transazione(db, () => {

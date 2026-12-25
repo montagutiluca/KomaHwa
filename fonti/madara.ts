@@ -70,6 +70,7 @@ export function catturaMadara(ora: () => number, d: Dove): Cattura {
   const { radice, domini, dopo, ...l } = lettura(d, ora)
   return {
     inizio: radice, domini,
+    riconosci: (u) => { const s = dopo(u.trim().replace(/^https:\/\/www\./, 'https://'))?.split('/')[0]; return s && SLUG.test(s) ? s : null },
     leggi(h, indirizzo) {
       const dove = dopo(indirizzo.replace(/^https:\/\/www\./, 'https://')), ref = dove?.split('/')[0]
       if (!dove || !ref || !SLUG.test(ref)) return { tipo: 'altro' }
