@@ -79,10 +79,18 @@ test('Tappytoon: serie e capitoli dai dati della pagina, ricerca dalla mappa', a
   assert.deepEqual((await s.capitoli('umbrella-knight')).map((c) => [c.ref, c.numero, c.accesso, c.indirizzo]), [['501', '1', 'libero', 'https://www.tappytoon.com/en/chapters/501'], ['502', '2', 'pagamento', 'https://www.tappytoon.com/en/chapters/502']])
   assert.deepEqual((await s.cerca('umbrella')).map((x) => x.titolo), ['Umbrella Knight']); await assert.rejects(s.pagine('501'), /a mano/)
 })
-test('Tappytoon: il capitolo aperto si legge solo se la pagina mostra proprio quello', () => {
-  const c = catturaTappytoon(), img = (cap: number, n: number) => `<img src="https://content-repository-cdn.tappytoon.com/9/${cap}/revision-1/720w-93q-${n}.jpg">`, U = 'https://www.tappytoon.com/en/chapters/501'
-  const p = c.leggi(TAPPY + '<img src="data:image/jpeg;base64,AA">' + img(501, 0) + img(501, 1) + img(501, 1), U); assert.ok(p.tipo === 'capitolo'); assert.equal(p.capitolo.numero, '1'); assert.equal(p.serie.ref, 'umbrella-knight'); assert.equal(p.pagine.length, 2)
-  assert.equal(c.leggi(TAPPY + img(777, 0), 'https://www.tappytoon.com/en/chapters/777').tipo, 'altro'); assert.equal(c.leggi(TAPPY, U).tipo, 'altro'); assert.equal(c.leggi(TAPPY, TP).tipo, 'serie')
+test('Tappytoon: il capitolo aperto si legge solo se la pagina mostra proprio quello, fino in fondo', () => {
+  const c = catturaTappytoon(), U = 'https://www.tappytoon.com/en/chapters/501', img = (n: number, cap = 501) => `<div><img src="data:image/jpeg;base64,AA"><img src="https://content-repository-cdn.tappytoon.com/tappytoon:chapter:${cap}/high/rev-1/${n}.jpeg"></div>`
+  const vuoto = '<div class="x" style="height: 8000px;"></div>', fondo = '<div><img src="https://static.tappytoon.com/assets/images/copyright/copyright_light.png?v=1"></div>', leggi = (h: string) => c.leggi(TAPPY + h, U)
+  // In fondo al capitolo le pagine di mezzo non ci sono più: si ricavano dal numero dell'ultima.
+  const p = leggi(img(1) + img(2) + vuoto + img(5) + img(6) + fondo); assert.ok(p.tipo === 'capitolo'); assert.equal(p.capitolo.numero, '1'); assert.equal(p.serie.ref, 'umbrella-knight')
+  assert.deepEqual(p.pagine.map((x) => x.url), [1, 2, 3, 4, 5, 6].map((n) => `https://content-repository-cdn.tappytoon.com/tappytoon:chapter:501/high/rev-1/${n}.jpeg`))
+  // Non ancora in fondo: mai un capitolo a metà.
+  for (const h of [img(1) + img(2) + vuoto + fondo, img(1) + vuoto + img(4) + vuoto + fondo]) { const x = leggi(h); assert.ok(x.tipo === 'altro' && x.scorri && /fondo/.test(x.motivo!)) }
+  // Sequenze che non tornano, o senza la fine: nulla da salvare.
+  for (const h of [img(1) + img(2), img(3) + img(4) + fondo, img(1) + img(3) + fondo, img(1) + img(2).replace('rev-1', 'rev-2') + fondo, img(1, 777) + fondo, '']) assert.equal(leggi(h).tipo, 'altro')
+  const vecchia = (n: number) => `<img src="https://content-repository-cdn.tappytoon.com/9/501/revision-1/720w-93q-${n}.jpg">`, v = leggi(vecchia(0) + vecchia(1) + fondo); assert.ok(v.tipo === 'capitolo'); assert.equal(v.pagine.length, 2)
+  assert.equal(c.leggi(TAPPY + img(1, 777) + fondo, 'https://www.tappytoon.com/en/chapters/777').tipo, 'altro'); assert.equal(c.leggi(TAPPY, TP).tipo, 'serie')
   const chiuso = c.leggi(TAPPY, 'https://www.tappytoon.com/en/chapters/502'); assert.ok(chiuso.tipo === 'altro' && /pagamento/.test(chiuso.motivo!))
 })
 test('la ricerca dalla mappa non bada agli articoli, che alcuni indirizzi perdono', async () => {

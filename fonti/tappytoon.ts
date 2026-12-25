@@ -1,8 +1,8 @@
-import type { CapitoloTrovato, SerieTrovata } from '../comune/tipi.ts'
+import type { CapitoloTrovato, PaginaRemota, SerieTrovata } from '../comune/tipi.ts'
 import type { Rete } from '../motore/rete.ts'
 import { creaMappa, numeraEpisodi, soloAMano } from './episodi.ts'
 import { attributo, cambiato, esige, informa, lettore, primo } from './html.ts'
-import type { Cattura, Sorgente } from './tipi.ts'
+import type { Cattura, PaginaVista, Sorgente } from './tipi.ts'
 
 // La pagina porta i propri dati, ma solo per i primi capitoli; le immagini compaiono solo nella pagina aperta.
 const SITO = 'https://www.tappytoon.com', SLUG = /^[\w-]+$/
@@ -29,6 +29,20 @@ export function creaTappytoon(rete: Rete, ora: () => number): Sorgente {
     async pagine() { throw soloAMano('Tappytoon') },
   }
 }
+const FONDO = '/assets/images/copyright/', IMMAGINI = 'https://content-repository-cdn.tappytoon.com/'
+/** L'elenco tiene nella pagina solo le immagini vicine a dove si legge, e al posto delle altre un riquadro vuoto alto quanto loro.
+ *  Il capitolo si conosce per intero solo in fondo: i file sono numerati di seguito, quelli di mezzo si ricavano dall'ultimo. */
+function pagineAperte(h: string, serie: number, id: string, capitolo: (p: PaginaRemota[]) => PaginaVista): PaginaVista {
+  const viste = [...h.matchAll(/<img[^>]*>/g)].flatMap((m) => { const u = attributo(m[0], 'src') ?? ''; return [`tappytoon:chapter:${id}/`, `${serie}/${id}/`].some((x) => u.startsWith(IMMAGINI + x)) ? [{ u, fine: m.index + m[0].length }] : [] })
+  if (!viste.length) return { tipo: 'altro', motivo: 'Le immagini del capitolo non ci sono ancora. Ricarica la pagina e riprova.' }
+  const ignote: PaginaVista = { tipo: 'altro', motivo: 'Non riconosco le immagini di questo capitolo.' }, fine = viste.at(-1)!.fine, fondo = h.indexOf(FONDO, fine); if (fondo < 0) return ignote
+  const vuoto = (t: string) => /<div[^>]*\sstyle="height: ?[\d.]+px;?"[^>]*><\/div>/.test(t)
+  if (vuoto(h.slice(fine, fondo))) return { tipo: 'altro', motivo: 'Scorri il capitolo fino in fondo per avere tutte le pagine.', scorri: `div:has(> img[src*="${FONDO}"])` }
+  const parti = viste.map((x) => /^(.*\D)(\d+)(\.\w+)$/.exec(x.u)), [, testa, da, coda] = parti[0] ?? [], n = parti.map((x) => Number(x?.[2]))
+  // Due immagini vicine hanno numeri di seguito; un salto è ammesso solo dove c'è il riquadro vuoto.
+  if (!testa || Number(da) > 1 || !parti.every((x) => x?.[1] === testa && x[3] === coda) || !n.every((x, i) => !i || x === n[i - 1]! + 1 || x > n[i - 1]! && vuoto(h.slice(viste[i - 1]!.fine, viste[i]!.fine)))) return ignote
+  return capitolo(Array.from({ length: n.at(-1)! - n[0]! + 1 }, (_, i) => ({ url: testa + (n[0]! + i) + coda })))
+}
 export function catturaTappytoon(): Cattura {
   return {
     inizio: SITO + '/en', domini: ['www.tappytoon.com', '*.tappytoon.com'], riconosci,
@@ -40,8 +54,7 @@ export function catturaTappytoon(): Cattura {
       const s = tutte.find((x) => x.capitoli.some((c) => c.ref === id)), capitolo = s?.capitoli.find((c) => c.ref === id)
       if (!s || !capitolo) return { tipo: 'altro', motivo: 'Ricarica la pagina del capitolo e riprova.' }
       if (capitolo.accesso !== 'libero') return { tipo: 'altro', motivo: 'Questo capitolo è a pagamento: KomaHwa salva solo quelli gratuiti.' }
-      const u = new Set([...h.matchAll(/<img[^>]*>/g)].flatMap((m) => { const x = attributo(m[0], 'src'); return x?.startsWith(`https://content-repository-cdn.tappytoon.com/${s.id}/${id}/`) ? [x] : [] }))
-      return u.size ? { tipo: 'capitolo', serie: s.serie, capitolo, pagine: [...u].map((url) => ({ url })) } : { tipo: 'altro', motivo: 'Le immagini del capitolo non ci sono ancora. Aspetta che compaiano e riprova.' }
+      return pagineAperte(h, s.id, id, (pagine) => ({ tipo: 'capitolo', serie: s.serie, capitolo, pagine }))
     },
   }
 }

@@ -1,4 +1,4 @@
-KOMAHWA 1.1
+KOMAHWA 1.2
 Segue, legge e archivia manga e manhwa sul tuo PC.
 Serve Windows 10 o 11 a 64 bit.
 
@@ -6,28 +6,33 @@ Le istruzioni complete, con le immagini, sono in
 "KomaHwa, guida all'uso.pdf".
 
 
-SE HAI GIÀ LA 1.0
+SE HAI GIÀ LA 1.0 O LA 1.1
 
-Apri KomaHwa-1.1.0-installa.exe sopra la versione che hai: se
+Apri KomaHwa-1.2.0-installa.exe sopra la versione che hai: se
 KomaHwa è aperto si chiude da solo. Libreria, voti, punto di lettura
 e capitoli restano.
 
 Cosa cambia:
-- La sorgente si può scegliere da sola in due modi: "Migliore quality
-  of life" (automatica e con più capitoli, poi la qualità) oppure
-  "Migliore qualità". La prima vale per le serie nuove; quelle che hai
-  già restano sulla seconda. Si cambia dal menu Sorgente.
-- Anche i capitoli salvati a mano hanno un punteggio di qualità.
-- Se hai lo stesso capitolo da due siti, puoi tenere solo il migliore.
-  Gli altri vanno nel Cestino.
-- Il menu dice quanti capitoli ha ogni sito.
-- Corretti i vecchi capitoli di Asura, alcuni di ManhuaPlus e la
-  copertina sbagliata dopo aver eliminato una serie.
+- Tre siti in più: Tapas, automatico; Webtoon e Tappytoon, dove
+  ricerca e nuovi capitoli sono automatici ma il capitolo si salva
+  a mano.
+- La ricerca prova anche gli altri nomi della serie e mostra sito per
+  sito a che punto è.
+- Da Kenmei puoi importare la tua lista (file CSV): KomaHwa cerca le
+  serie e ti fa confermare quelle dubbie.
+- La scheda della serie mostra sinossi, generi, stato di pubblicazione
+  e altri nomi, dove il sito li indica.
+- La lente sulla copertina la apre in grande e fa scegliere fra quelle
+  dei vari siti.
+- I capitoli si cercano per numero, sono dieci per pagina e quelli che
+  non ti interessano si possono scartare.
+- Le serie nuove partono da "Da leggere" e passano a "In lettura" da
+  metà del primo capitolo che leggi.
 
 
 INSTALLARE
 
-1. Apri KomaHwa-1.1.0-installa.exe.
+1. Apri KomaHwa-1.2.0-installa.exe.
 2. Windows può mostrare "PC protetto da Windows", perché il programma
    non ha una firma a pagamento. Se il file ti è arrivato direttamente
    da chi conosci, premi "Ulteriori informazioni" e poi "Esegui comunque".
@@ -45,14 +50,15 @@ un capitolo, KomaHwa lo cerca negli altri.
 Poi scegli la lingua e se scaricare tutto o solo i capitoli nuovi.
 
 
-ASURA, HIVE TOONS, KS SCANS E STONESCAPE
+SITI DA SALVARE A MANO
 
-Questi siti si salvano a mano, un capitolo alla volta.
+Asura, Hive Toons, KS Scans, StoneScape, Webtoon e Tappytoon si
+salvano a mano, un capitolo alla volta.
 1. In "Aggiungi manga" premi il pulsante del sito.
 2. Trova la serie e premi "Aggiungi alla libreria" nella barra in alto.
 3. Apri un capitolo e premi "Salva capitolo".
-Su StoneScape il pulsante è "Scorri e salva": fa comparire tutte le
-pagine e poi salva.
+Su StoneScape e Tappytoon il pulsante è "Scorri e salva": fa comparire
+tutte le pagine e poi salva.
 Su Hive Toons premi "Show All" nella pagina della serie per avere
 l'elenco completo.
 Se il sito chiede una verifica, superala tu e poi riprova.
