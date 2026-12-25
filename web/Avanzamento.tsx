@@ -5,7 +5,7 @@ import type { StatoSito } from './ricerca.ts'
 type Fonte = StatoFonti['fonti'][number]
 export const cercabili = (f: StatoFonti | undefined) => f?.fonti.filter((x) => x.modo === 'auto' || x.segue) ?? []
 const DICE = { cerco: 'sto cercando', trovata: 'ha trovato qualcosa', vuota: 'nessun risultato', errore: 'non risponde' }
-const Segno = ({ s }: { s: StatoSito['stato'] }) => <svg className={`segno s-${s}`} viewBox="0 0 20 20" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+export const Segno = ({ s }: { s: StatoSito['stato'] }) => <svg className={`segno s-${s}`} viewBox="0 0 20 20" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   {s === 'cerco' ? <><circle cx="10" cy="10" r="7" /><path d="M10 3a7 7 0 0 1 7 7" /></> : s === 'trovata' ? <><circle cx="10" cy="10" r="9" /><path d="m6 10.4 2.7 2.6L14 7.4" /></> : s === 'vuota' ? <circle cx="10" cy="10" r="7" /> : <path d="m5 5 10 10M15 5 5 15" />}</svg>
 
 /** I loghi dei siti con l'esito di ognuno. Toccandone uno, la riga sopra dice nome ed esito. */

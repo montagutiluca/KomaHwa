@@ -6,6 +6,7 @@ import { numeroPulito } from '../comune/numero.ts'
 import { erroreSorgente } from '../comune/errore.ts'
 import type { SerieTrovata, Sito } from '../comune/tipi.ts'
 import { conPausa, fallito, type creaAggiornamento, type ErroreSito } from './aggiornamento.ts'
+import { conNome, nomiNoti } from './altri-nomi.ts'
 import type { Coda } from './coda.ts'
 import { transazione } from './db.ts'
 import type { Fonti } from './fonti.ts'
@@ -21,8 +22,11 @@ export type RigaAnteprima = RigaKenmei & {
 /** `salta`: siti da non interrogare, perché la serie ce li ha già. */
 export type DaCercare = { riga: number; titolo: string; salta: Sito[] }
 /** `esatte`: stesso titolo, a parte maiuscole, accenti e punteggiatura; se non c'è, stesso titolo alternativo. */
-export type TrovateRiga = { riga: number; sito: Sito; /** solo un titolo alternativo è uguale: può essere un'opera collegata, decide la persona */ alternativo?: true; esatte: SerieTrovata[]; simili: SerieTrovata[] }
-export type StatoRicerca = { inCorso: boolean; fatte: number; totale: number; errori: ErroreSito[]; trovate: TrovateRiga[] }
+export type TrovateRiga = { riga: number; sito: Sito; /** è uguale solo un titolo alternativo, o un altro nome della serie: può essere un'opera collegata, decide la persona */ alternativo?: true; esatte: SerieTrovata[]; simili: SerieTrovata[] }
+/** Un titolo in corso: quali siti mancano, e se si stanno provando gli altri nomi. */
+export type RigaAttiva = { riga: number; siti: Sito[]; altriNomi: boolean }
+/** `fatte` e `totale` contano i titoli. `giro` cambia a ogni ricerca. */
+export type StatoRicerca = { giro: number; inCorso: boolean; fatte: number; totale: number; /** stima, quando se ne è vista qualcuna */ minuti?: number; finite: number[]; attive: RigaAttiva[]; /** siti che i titoli non aspettano più: i loro risultati si aggiungono dopo */ lenti: Sito[]; errori: ErroreSito[]; trovate: TrovateRiga[] }
 export type Voce = Dati & { /** serie nuova anche se ce n'è una con lo stesso titolo */ aParte?: boolean; /** indirizzi della serie su altri siti, scelti nell'anteprima */ altre?: string[] }
 export type EsitoImportazione = { nuove: number; unite: number; avanzate: number; /** fonti collegate */ collegate: number; senzaSorgente: number }
 export type StatoImportazione = { inCorso: boolean; fatte: number; totale: number; errori: ErroreSito[] }
@@ -30,8 +34,8 @@ export interface Importazione {
   anteprima(testo: string): RigaAnteprima[]
   importa(voci: Voce[], scarica: ModoScarica): Promise<EsitoImportazione>
   stato(): StatoImportazione
-  /** Cerca ogni titolo su tutte le fonti, in sottofondo. Ferma la ricerca di prima; senza righe la chiude. */
-  cerca(righe: DaCercare[]): void
+  /** Cerca ogni titolo su tutte le fonti, in sottofondo, anche con gli altri nomi della serie. Ferma la ricerca di prima; senza righe la chiude. */
+  cerca(righe: DaCercare[]): number
   /** I risultati dal numero `da` in poi. */
   ricerca(da: number): StatoRicerca
   /** Copertine e capitoli che mancano ancora, per esempio dopo un riavvio. */
@@ -40,7 +44,7 @@ export interface Importazione {
 }
 
 const STATI: Record<string, StatoLettura> = { reading: 'lettura', plan_to_read: 'daLeggere', on_hold: 'pausa', completed: 'completata', dropped: 'abbandonata' }
-const NON_KENMEI = 'Questo file non è l’elenco esportato da Kenmei: scegli il file .csv scaricato da lì', TENTATIVI = 3, SIMILI = 4, LENTA = 8000
+const NON_KENMEI = 'Questo file non è l’elenco esportato da Kenmei: scegli il file .csv scaricato da lì', TENTATIVI = 3, SIMILI = 4, LENTA = 8000, /** oltre, i titoli non aspettano più quel sito */ PAZIENZA = 4000, INSIEME = 6
 
 /** Un campo tra virgolette può contenere virgole, virgolette raddoppiate e a capo. */
 function leggiCsv(testo: string): string[][] {
@@ -102,27 +106,63 @@ export function creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, cop
     for (const e of (await aggiorna(serie)).errori) errori.set(e.sito, e.messaggio)
   }
   const primoSito = (serie: number) => db.prepare('SELECT sito FROM collegamento WHERE serie = ? ORDER BY ordine').all(serie).map((l) => String(l.sito)).find((x) => fonti.sorgenti.has(x))
-  let giro: { fatte: number; totale: number; errori: Map<Sito, string>; trovate: TrovateRiga[]; siti: number } | null = null, ricerche: Promise<unknown> = Promise.resolve()
-  function cerca(righe: DaCercare[]) {
-    if (chiusa) return
-    const pause = new Set(coda.stato().pause.map((p) => p.sito)), lavori = [...fonti.sorgenti].filter(([k]) => !pause.has(k)).map(([sito, s]) => ({ sito, s, righe: righe.filter((r) => !r.salta.includes(sito)) })).filter((l) => l.righe.length)
-    const g = giro = { fatte: 0, totale: lavori.reduce((n, l) => n + l.righe.length, 0), errori: new Map<Sito, string>(), trovate: [] as TrovateRiga[], siti: lavori.length }
-    ricerche = Promise.all(lavori.map(async ({ sito, s, righe }) => {
-      let male = 0, lente = 0, fatte = 0; const viste = new Map<string, SerieTrovata[]>()
-      for (const r of righe) {
-        if (chiusa || giro !== g) return
-        const k = chiaveTitolo(r.titolo), via = ora(), x = viste.get(k) ?? await conPausa(coda, sito, () => s.cerca(r.titolo))
-        if (fallito(x)) { g.errori.set(sito, x.messaggio); if (++male === TENTATIVI || coda.stato().pause.some((p) => p.sito === sito)) break } // a un sito in difficoltà non si insiste
-        else {
-          male = 0; viste.set(k, x); const buone = x.filter((t) => s.riconosci(t.indirizzo) === t.ref), uguale = (t: SerieTrovata) => k !== '' && [t.titolo, ...t.titoliAlt].some((y) => chiaveTitolo(y) === k)
-          const uguali = buone.filter(uguale), stesso = uguali.filter((t) => chiaveTitolo(t.titolo) === k), esatte = stesso.length ? stesso : uguali, simili = buone.filter((t) => !esatte.includes(t)).slice(0, SIMILI); if (esatte.length || simili.length) g.trovate.push({ riga: r.riga, sito, ...(esatte.length && !stesso.length && { alternativo: true as const }), esatte, simili })
-        }
-        g.fatte++; fatte++
-        if (fatte > 1 && ora() - via > LENTA && ++lente === TENTATIVI) { g.errori.set(sito, 'Risponde troppo lentamente: ricerca interrotta. Puoi cercare le singole serie.'); break } // la prima può leggere l'elenco intero
+  type Giro = { id: number; via: number; righe: number; finite: number[]; attive: Map<number, { siti: Set<Sito>; altriNomi: boolean }>; errori: Map<Sito, string>; trovate: TrovateRiga[]; lenti: Sito[]; inCorso: boolean }
+  let giro: Giro | null = null, copiata: Giro | null = null, giri = ora(), ricerche: Promise<unknown> = Promise.resolve()
+  function cerca(righe: DaCercare[]): number {
+    const g: Giro = { id: ++giri, via: ora(), righe: righe.length, finite: [], attive: new Map(), errori: new Map(), trovate: [], lenti: [], inCorso: righe.length > 0 }, viva = () => !chiusa && giro === g
+    if (chiusa) return g.id
+    giro = g
+    const pause = new Set(coda.stato().pause.map((p) => p.sito))
+    // Una domanda alla volta per sito. A un sito in difficoltà non si insiste.
+    const siti = [...fonti.sorgenti].filter(([k]) => !pause.has(k)).map(([sito, s]) => {
+      let male = 0, lente = 0, fatte = 0, fermo = false, occupato = false; const viste = new Map<string, SerieTrovata[]>(), lento = Promise.withResolvers<null>()
+      const chiedi = async (nome: string): Promise<SerieTrovata[] | null> => {
+        const k = chiaveTitolo(nome), gia = viste.get(k); if (gia) return gia
+        if (fermo || !viva()) return null
+        const via = ora(), t = fatte > 0 && !g.lenti.includes(sito) ? setTimeout(() => { if (!corso && viva()) { g.lenti.push(sito); lento.resolve(null) } }, PAZIENZA) : undefined
+        const x = await conPausa(coda, sito, () => s.cerca(nome)).finally(() => clearTimeout(t))
+        if (fallito(x)) { g.errori.set(sito, x.messaggio); if (++male === TENTATIVI || coda.stato().pause.some((p) => p.sito === sito)) fermo = true; return null }
+        male = 0; const buone = x.filter((t) => s.riconosci(t.indirizzo) === t.ref); viste.set(k, buone)
+        // La prima può leggere l'elenco intero; mentre si importa il sito sta già rispondendo ad altro.
+        if (++fatte > 1 && !corso && ora() - via > LENTA && ++lente === TENTATIVI) { g.errori.set(sito, 'Risponde troppo lentamente: ricerca interrotta. Puoi cercare le singole serie.'); fermo = true }
+        return buone
       }
-      g.fatte += righe.length - fatte
-    })).then((x) => x, (e) => console.error('Ricerca:', erroreSorgente(e)?.message ?? e)).finally(() => { g.siti = 0 })
+      // Prima il titolo più in alto nell'elenco: così se ne completa uno alla volta.
+      const attese: { nome: string; posto: number; ok(x: SerieTrovata[] | null): void; no(e: unknown): void }[] = []
+      async function avanti() {
+        if (occupato) return
+        occupato = true
+        for (;;) { const p = attese.sort((a, b) => a.posto - b.posto).shift(); if (!p) break; await chiedi(p.nome).then(p.ok, p.no) }
+        occupato = false
+      }
+      return { sito, lento: lento.promise, chiedi: (nome: string, posto: number) => new Promise<SerieTrovata[] | null>((ok, no) => { attese.push({ nome, posto, ok, no }); void avanti() }) }
+    })
+    async function titolo(r: DaCercare, posto: number) {
+      const miei = siti.filter((l) => !r.salta.includes(l.sito)), stato = { siti: new Set(miei.map((l) => l.sito)), altriNomi: false }, k = chiaveTitolo(r.titolo); g.attive.set(r.riga, stato)
+      const primi = await Promise.all(miei.map((l) => { const p = primo(l); code.push(p); return Promise.race([p, l.lento.then(() => ({ l, x: null, esatte: [] }))]) }))
+      async function primo(l: (typeof siti)[number]) {
+        const x = await l.chiedi(r.titolo, posto); stato.siti.delete(l.sito); if (!x || !viva()) return { l, x: null, esatte: [] }
+        const uguali = k ? conNome(x, [r.titolo]) : [], stesso = uguali.filter((t) => chiaveTitolo(t.titolo) === k), esatte = stesso.length ? stesso : uguali, simili = x.filter((t) => !esatte.includes(t)).slice(0, SIMILI)
+        if (esatte.length || simili.length) g.trovate.push({ riga: r.riga, sito: l.sito, ...(esatte.length && !stesso.length && { alternativo: true as const }), esatte, simili })
+        return { l, x, esatte }
+      }
+      const nomi = nomiNoti(r.titolo, primi.flatMap((p) => p.x ?? [])), restano = nomi.length ? primi.filter((p) => p.x && !p.esatte.length) : []
+      stato.altriNomi = restano.length > 0; for (const p of restano) stato.siti.add(p.l.sito)
+      await Promise.all(restano.map(({ l, x }) => { const p = secondo(l, x!); code.push(p); return Promise.race([p, l.lento]) }))
+      async function secondo(l: (typeof siti)[number], x: SerieTrovata[]) {
+        let esatte = conNome(x, nomi)
+        for (const n of nomi) { if (esatte.length || !viva() || g.lenti.includes(l.sito)) break; const y = await l.chiedi(n, posto); if (!y) break; esatte = conNome(y, nomi) }
+        stato.siti.delete(l.sito); if (esatte.length && viva()) g.trovate.push({ riga: r.riga, sito: l.sito, alternativo: true, esatte, simili: [] })
+      }
+      g.attive.delete(r.riga); if (viva()) g.finite.push(r.riga)
+    }
+    // Pochi titoli insieme e nell'ordine del file: così si completano uno dopo l'altro e si confermano man mano.
+    const resto = righe.entries(), code: Promise<unknown>[] = []
+    ricerche = Promise.all(Array.from({ length: INSIEME }, async () => { for (const [i, r] of resto) { if (!viva()) return; await titolo(r, i) } })).then(() => Promise.all(code)).then((x) => x, (e) => console.error('Ricerca:', erroreSorgente(e)?.message ?? e)).finally(() => { g.inCorso = false })
+    return g.id
   }
+  const statoRicerca = (g: Giro, da: number): StatoRicerca => { const fatte = g.finite.length, minuti = Math.ceil((ora() - g.via) / fatte * (g.righe - fatte) / 60_000)
+    return { giro: g.id, inCorso: g.inCorso, fatte, totale: g.righe, ...(g.inCorso && fatte >= 5 && { minuti }), finite: g.finite, attive: [...g.attive].map(([riga, a]) => ({ riga, siti: [...a.siti], altriNomi: a.altriNomi })), lenti: g.lenti.filter((k) => !g.errori.has(k)), errori: [...g.errori].map(([sito, messaggio]) => ({ sito, messaggio })), trovate: g.trovate.slice(da) } }
   function lavora(serie: number[]) {
     for (const s of serie) if (!fila.has(s)) { fila.add(s); totale++ }
     if (!fila.size || chiusa) return
@@ -145,7 +185,8 @@ export function creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, cop
       })
     },
     async importa(voci, scarica) {
-      if (db.prepare('SELECT 1 FROM serie LIMIT 1').get()) { await mkdir(copie, { recursive: true }); await backup(db, join(copie, `prima-dell-importazione-${new Date(ora()).toISOString().replace(/[:.]/g, '-')}.db`)) }
+      const gia = giro !== null && copiata === giro; copiata = giro // confermando man mano basta la copia fatta all'inizio
+      if (!gia && db.prepare('SELECT 1 FROM serie LIMIT 1').get()) { await mkdir(copie, { recursive: true }); await backup(db, join(copie, `prima-dell-importazione-${new Date(ora()).toISOString().replace(/[:.]/g, '-')}.db`)) }
       let fontiNuove = 0; const toccate = new Set<number>(), nuove = new Set<number>(), collegate = new Set<number>(), unite = new Set<number>(), avanzate = new Set<number>()
       transazione(db, () => {
         for (const v of voci) {
@@ -168,7 +209,7 @@ export function creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, cop
     },
     stato: () => ({ inCorso: corso !== null, fatte, totale, errori: [...errori].map(([sito, messaggio]) => ({ sito, messaggio })) }),
     cerca,
-    ricerca: (da) => giro ? { inCorso: giro.siti > 0, fatte: giro.fatte, totale: giro.totale, errori: [...giro.errori].map(([sito, messaggio]) => ({ sito, messaggio })), trovate: giro.trovate.slice(da) } : { inCorso: false, fatte: 0, totale: 0, errori: [], trovate: [] },
+    ricerca: (da) => giro ? statoRicerca(giro, da) : { giro: 0, inCorso: false, fatte: 0, totale: 0, finite: [], attive: [], lenti: [], errori: [], trovate: [] },
     avvia: () => lavora(db.prepare('SELECT id FROM serie WHERE copertina IS NULL').all().map((x) => Number(x.id)).filter(primoSito)),
     async ferma() { chiusa = true; await Promise.all([corso?.catch(() => {}), ricerche]) },
   }

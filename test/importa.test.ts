@@ -32,10 +32,10 @@ test('un file che non viene da Kenmei viene rifiutato con una frase chiara', () 
 
 const cap = (numero: string): CapitoloTrovato => ({ ref: numero, numero, indirizzo: 'https://uno.test/c/' + numero })
 async function nuova(t: TestContext) {
-  const giu = new Set<string>(), lette: string[] = [], orologio = { avanti: 0 }, trova: Record<string, (q: string) => { ref: string; titolo: string; titoliAlt?: string[] }[]> = {}
+  const giu = new Set<string>(), lette: string[] = [], orologio = { avanti: 0 }, trova: Record<string, (q: string) => { ref: string; titolo: string; titoliAlt?: string[] }[] | Promise<{ ref: string; titolo: string }[]>> = {}
   const S = (sito: string, ref: string): SerieTrovata => ({ sito, ref, titolo: 'Sito ' + ref, titoliAlt: ['Alt ' + ref], indirizzo: `https://${sito}.test/${ref}`, copertina: `https://${sito}.test/cop/${ref}` })
   const fonte = (id: string): Fonte => ({ id, nome: id.toUpperCase(), modo: 'auto', crea: () => { const su = () => { if (giu.has(id)) throw new Error('giù') }; return {
-    sito: id, domini: [`${id}.test`], riconosci: (u) => new RegExp(`^https://${id}\\.test/([a-z]+)$`).exec(u)?.[1] ?? null, cerca: async (q) => { su(); return (trova[id]?.(q) ?? []).map((y) => ({ ...S(id, y.ref), titoliAlt: [], ...y })) }, pagine: async () => [],
+    sito: id, domini: [`${id}.test`], riconosci: (u) => new RegExp(`^https://${id}\\.test/([a-z]+)$`).exec(u)?.[1] ?? null, cerca: async (q) => { su(); return ((await trova[id]?.(q)) ?? []).map((y) => ({ ...S(id, y.ref), titoliAlt: [], ...y })) }, pagine: async () => [],
     serie: async (r) => { su(); lette.push(`${id}/${r}`); return S(id, r) }, capitoli: async () => { su(); return ['1', '2', '3', '4', '5'].map(cap) } } as Sorgente } })
   let k: Awaited<ReturnType<typeof creaMotore>> | undefined; t.after(() => k?.chiudi())
   const c = cartella(t), dati = join(c, 'dati')
@@ -109,7 +109,7 @@ test('ricerca: nome identico proposto, nomi simili a parte, siti già collegati 
   const r = await x.cercaTutto([{ riga: 1, titolo: 'Kite Mail', salta: [] }, { riga: 2, titolo: 'Senza Sito', salta: ['uno'] }])
   const di = (riga: number, sito: string) => r.trovate.find((y: any) => y.riga === riga && y.sito === sito)
   assert.deepEqual([di(1, 'uno').esatte.map((s: any) => s.ref), di(1, 'uno').simili.map((s: any) => s.ref)], [['a'], ['b']]); assert.deepEqual(di(1, 'due').esatte.map((s: any) => s.ref), ['k']); assert.equal(di(1, 'uno').alternativo, undefined); assert.equal(di(1, 'due').alternativo, true)
-  assert.equal(di(2, 'uno'), undefined); assert.deepEqual(di(2, 'due').simili.map((s: any) => s.ref), ['z']); assert.equal(r.totale, 3); assert.equal(r.fatte, 3)
+  assert.equal(di(2, 'uno'), undefined); assert.deepEqual(di(2, 'due').simili.map((s: any) => s.ref), ['z']); assert.equal(r.totale, 2); assert.equal(r.fatte, 2); assert.deepEqual(r.finite.toSorted(), [1, 2])
 })
 test('ricerca: fra più voci con lo stesso nome si propone solo quella che ha proprio quel titolo', async (t) => {
   const x = await nuova(t); x.trova.uno = () => [{ ref: 'b', titolo: 'Kite Mail (Volume)', titoliAlt: ['Kite Mail'] }, { ref: 'a', titolo: 'Kite Mail' }]; x.trova.due = () => ['k', 'z'].map((ref) => ({ ref, titolo: 'Kite Mail' }))
@@ -141,4 +141,35 @@ test('sito a mano seguito da solo: i capitoli arrivano, si salvano a mano e non 
   const x = await nuova(t); await x.importa(csv({ t: 'Lantern', c: '4.0', u: 'https://tre.test/l' })); const s = await x.scheda('Lantern')
   assert.equal(s.collegamenti[0].modo, 'mano'); assert.equal(s.capitoli.length, 5); assert.equal(s.capitoli[0].copie[0].stato, 'da salvare a mano'); assert.equal((await x.elenco())[0].daLeggere, 1); assert.equal((await x.chiedi('GET', '/api/coda')).j.righe.length, 0)
   assert.deepEqual((await x.chiedi('GET', '/api/fonti')).j.fonti.filter((f: any) => f.segue).map((f: any) => f.id), ['tre']); assert.ok((await x.chiedi('GET', '/api/cerca?q=x')).x.body.trim().split('\n').flatMap((y: string) => JSON.parse(y).trovate ?? []))
+})
+test('ricerca: chi non ha il titolo si riprova con gli altri nomi della serie, e quello che esce va confermato', async (t) => {
+  const x = await nuova(t), chiesti: string[] = []; x.trova.uno = (q) => q === 'Kite Mail' ? [{ ref: 'a', titolo: 'Carta Volante', titoliAlt: ['Kite Mail', 'Posta Aquilone'] }] : []
+  x.trova.due = (q) => { chiesti.push(q); return q === 'Posta Aquilone' ? [{ ref: 'k', titolo: 'Posta Aquilone' }, { ref: 'z', titolo: 'Posta Aquilone Due' }] : [] }
+  const r = await x.cercaTutto([{ riga: 1, titolo: 'Kite Mail', salta: [] }, { riga: 2, titolo: 'Ignota', salta: ['uno'] }]), due = r.trovate.filter((y: any) => y.sito === 'due')
+  assert.deepEqual(chiesti.toSorted(), ['Carta Volante', 'Ignota', 'Kite Mail', 'Posta Aquilone']); assert.equal(due.length, 1); assert.deepEqual([due[0].riga, due[0].alternativo, due[0].esatte.map((s: any) => s.ref)], [1, true, ['k']])
+})
+test('ricerca: una voce simile che ha un altro nome della serie diventa una proposta, senza richiederla', async (t) => {
+  const x = await nuova(t); let n = 0; x.trova.uno = () => [{ ref: 'a', titolo: 'Carta Volante', titoliAlt: ['Kite Mail'] }]; x.trova.due = () => { n++; return [{ ref: 'k', titolo: 'Carta Volante' }] }
+  const r = await x.cercaTutto([{ riga: 1, titolo: 'Kite Mail', salta: [] }]), due = r.trovate.filter((y: any) => y.sito === 'due'); assert.equal(n, 1); assert.deepEqual(due.at(-1).esatte.map((s: any) => s.ref), ['k']); assert.equal(due.at(-1).alternativo, true)
+})
+test('ricerca: si vede quali titoli sono finiti e quali in corso, pochi alla volta', async (t) => {
+  const x = await nuova(t); let libera = () => {}; const attesa = new Promise<void>((ok) => { libera = ok }); x.trova.due = async (q) => { if (q === 'Serie 2') await attesa; return [] }
+  const righe = [...Array(12)].map((_, i) => ({ riga: i + 1, titolo: `Serie ${i + 1}`, salta: ['tre'] })), { giro } = (await x.chiedi('POST', '/api/importa/cerca', { righe })).j; await attendi(60)
+  const r = (await x.chiedi('GET', '/api/importa/cerca?da=0')).j; assert.equal(r.giro, giro); assert.equal(r.inCorso, true); assert.deepEqual(r.finite, [1]); assert.equal(r.fatte, 1); assert.deepEqual(r.attive.map((y: any) => y.riga), [2, 3, 4, 5, 6, 7]); assert.deepEqual(r.attive[0], { riga: 2, siti: ['due'], altriNomi: false })
+  libera(); for (let i = 0; i < 200 && (await x.chiedi('GET', '/api/importa/cerca?da=0')).j.inCorso; i++) await attendi(5); const f = (await x.chiedi('GET', '/api/importa/cerca?da=0')).j; assert.equal(f.fatte, 12); assert.deepEqual(f.attive, [])
+})
+test('confermando una serie alla volta si salva una copia sola della libreria', async (t) => {
+  const x = await nuova(t); await x.importa(csv({ t: 'Kite Mail', u: A })); await x.cercaTutto([{ riga: 1, titolo: 'Paper Fox', salta: [] }])
+  for (const n of ['Paper Fox', 'Old Bell', 'Dry Well']) await x.importa(csv({ t: n })); assert.equal((await x.elenco()).length, 4); assert.equal(readdirSync(join(x.dati, 'copie')).length, 1)
+  await x.cercaTutto([{ riga: 1, titolo: 'Altra', salta: [] }]); await x.importa(csv({ t: 'Altra' })); assert.equal(readdirSync(join(x.dati, 'copie')).length, 2)
+})
+test('ricerca: un sito lento non trattiene i titoli, e i suoi risultati si aggiungono dopo', async (t) => {
+  const x = await nuova(t); let n = 0, libera = () => {}; const attesa = new Promise<void>((ok) => { libera = ok }); x.trova.uno = (q) => [{ ref: 'a', titolo: q }]; x.trova.due = async (q) => { if (n++) await attesa; return [{ ref: 'k', titolo: q }] }
+  await x.chiedi('POST', '/api/importa/cerca', { righe: [1, 2, 3].map((riga) => ({ riga, titolo: `Serie ${riga}`, salta: ['tre'] })) }); const stato = async () => (await x.chiedi('GET', '/api/importa/cerca?da=0')).j
+  await attendi(100); assert.deepEqual((await stato()).finite, [1]); await attendi(4100); let r = await stato(); assert.deepEqual(r.finite.toSorted(), [1, 2, 3]); assert.deepEqual(r.lenti, ['due']); assert.equal(r.inCorso, true); assert.equal(r.trovate.filter((y: any) => y.sito === 'due').length, 1)
+  libera(); for (let i = 0; i < 200 && (r = await stato()).inCorso; i++) await attendi(5); assert.equal(r.inCorso, false); assert.equal(r.trovate.filter((y: any) => y.sito === 'due').length, 3)
+})
+test('ricerca: un sito finisce un titolo, altri nomi compresi, prima di passare ai successivi', async (t) => {
+  const x = await nuova(t), chiesti: string[] = []; x.trova.uno = (q) => [{ ref: 'a', titolo: 'Vero ' + q, titoliAlt: [q, 'Terzo ' + q] }]; x.trova.due = async (q) => { chiesti.push(q); await attendi(5); return [] }
+  await x.cercaTutto([1, 2, 3, 4].map((riga) => ({ riga, titolo: `S${riga}`, salta: [] }))); assert.equal(chiesti.length, 12); assert.ok(chiesti.indexOf('Terzo S1') < chiesti.indexOf('S3'), chiesti.join()); assert.ok(chiesti.indexOf('Terzo S2') < chiesti.indexOf('Vero S3'), chiesti.join())
 })
