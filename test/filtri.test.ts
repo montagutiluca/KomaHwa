@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { daIndirizzo, filtra, fontiInOrdine, inIndirizzo, SENZA_SORGENTE, statoCapitolo, VUOTO, type Filtro } from '../web/filtri.ts'
+import { capitoloVicino, cercaCapitolo, daIndirizzo, filtra, fontiInOrdine, inIndirizzo, SENZA_SORGENTE, statoCapitolo, VUOTO, type Filtro } from '../web/filtri.ts'
 import type { RigaLibreria } from '../motore/libreria.ts'
 
 const R = (id: number, titolo: string, x: Partial<RigaLibreria> = {}): RigaLibreria => ({ id, titolo, titoliAlt: [], stato: 'lettura', etichette: [], siti: ['flame'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0, ...x })
@@ -32,4 +32,12 @@ test('a pari stato si mostra la sorgente che userebbe il motore: quella scelta, 
 test('le serie senza sorgente si trovano con il loro filtro', () => {
   const r = [{ id: 1, titolo: 'A', titoliAlt: [], stato: 'lettura', etichette: [], siti: [], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }, { id: 2, titolo: 'B', titoliAlt: [], stato: 'lettura', etichette: [], siti: ['uno'], lingue: ['en'], daLeggere: 0, pronti: 0, archiviati: 0 }] as RigaLibreria[]
   assert.deepEqual(filtra(r, { ...VUOTO, sito: SENZA_SORGENTE }).map((x) => x.id), [1]); assert.deepEqual(filtra(r, VUOTO).length, 2)
+})
+test('cerca un capitolo: prima quello esatto, poi i suoi decimali, poi i numeri che cominciano così', () => {
+  const N = ['171', '170', '17.5', '17', '16.1', '16', '1'], c = (q: string) => cercaCapitolo(N, q, (n) => n)
+  assert.deepEqual(c('17'), ['17', '17.5', '171', '170']); assert.deepEqual(c('17,5'), ['17.5']); assert.deepEqual(c('17.'), ['17.5']); assert.deepEqual(c(' cap. 016 '), ['16', '16.1'])
+  assert.deepEqual(c(''), N); assert.deepEqual(c('  '), N); assert.deepEqual(c('99'), []); assert.deepEqual(c('abc'), [])
+})
+test('se il capitolo cercato non c’è si propone il più vicino', () => {
+  assert.equal(capitoloVicino(['171', '169.5', '12'], '172'), '171'); assert.equal(capitoloVicino(['171', '169.5', '12'], '30,2'), '12'); assert.equal(capitoloVicino(['1'], 'abc'), undefined); assert.equal(capitoloVicino([], '3'), undefined)
 })

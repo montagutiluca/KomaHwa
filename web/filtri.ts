@@ -53,3 +53,17 @@ export function statoCapitolo(copie: Copia[], lingue: Lingua[], fonti: Sito[] = 
   const mancano = lingue.filter((l) => { const q = mie.filter((k) => k.lingua === l); return q.length > 0 && ['disponibile', 'errore'].includes(tipo(q[0]!)) })
   return mie[0] ? { tipo: tipo(mie[0]), copia: mie[0], mancano } : { tipo: 'assente', mancano }
 }
+
+/** Il numero scritto nella ricerca, anche con la virgola o "cap." davanti. */
+const cercato = (q: string) => /\d+(?:\.\d*)?/.exec(q.replace(',', '.'))?.[0].replace(/^0+(?=\d)/, '')
+/** Prima il capitolo esatto, poi i suoi decimali, poi gli altri che cominciano così. */
+export function cercaCapitolo<T>(righe: T[], q: string, numero: (r: T) => string): T[] {
+  if (!q.trim()) return righe
+  const n = cercato(q); if (n === undefined) return []
+  const posto = (x: string) => x === n ? 0 : x.startsWith(n + '.') ? 1 : 2
+  return righe.filter((r) => numero(r).startsWith(n)).sort((a, b) => posto(numero(a)) - posto(numero(b)))
+}
+export function capitoloVicino(numeri: string[], q: string): string | undefined {
+  const n = Number(cercato(q) ?? NaN); if (Number.isNaN(n)) return undefined
+  return numeri.toSorted((a, b) => Math.abs(Number(a) - n) - Math.abs(Number(b) - n))[0]
+}

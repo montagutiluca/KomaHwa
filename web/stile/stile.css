@@ -179,3 +179,4 @@ html:has(.lettore) { overflow-y: scroll; background: #0E0F10 } .lettore { overfl
 @media (max-width: 820px), (pointer: coarse) { .fonte-i, .fonti-i .b { min-height: 44px } .fonti-i { gap: 8px } }
 .fonti-i .b.mite { background: none } .fonti-i .b.mite:hover { background: var(--accento-tenue) }
 .aiuto-i { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; border-bottom: 1px solid var(--bordo) } .aiuto-i p { flex: 1 1 280px }
+.cerca-cap { width: 150px } @media (max-width: 640px) { .cerca-cap { flex: 1 1 0; width: auto; min-width: 0 } .filtri-cap:has(.cerca-cap) > .b { flex: 1 1 0; width: auto; padding: 0 10px } }
