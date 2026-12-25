@@ -60,7 +60,7 @@ export function creaLettura({ db, ora }: { db: DatabaseSync; ora(): number }): L
     },
 
     riprendi(serie) {
-      const ultima = db.prepare('SELECT p.*, c.ordine, c.lettoIl FROM posizione p JOIN capitolo c ON c.id = p.capitolo WHERE c.serie = ? ORDER BY p.quando DESC LIMIT 1').get(serie) as (Posizione & { ordine: number; lettoIl: number | null }) | undefined
+      const ultima = db.prepare('SELECT p.*, c.ordine, c.lettoIl FROM posizione p JOIN capitolo c ON c.id = p.capitolo WHERE c.serie = ? AND c.scartatoIl IS NULL ORDER BY p.quando DESC LIMIT 1').get(serie) as (Posizione & { ordine: number; lettoIl: number | null }) | undefined
       const qui = (): Posizione | null => {
         const copia = ultima && copiaDi(ultima.capitolo, ultima.copia)
         if (!ultima || copia === undefined) return null
@@ -69,7 +69,7 @@ export function creaLettura({ db, ora }: { db: DatabaseSync; ora(): number }): L
       }
       if (ultima && ultima.lettoIl === null) { const p = qui(); if (p) return p }
       const fino = db.prepare('SELECT max(ordine) n FROM capitolo WHERE serie = ? AND lettoIl IS NOT NULL').get(serie)?.n as number | null
-      const dopo = db.prepare("SELECT c.id FROM capitolo c WHERE c.serie = ? AND c.lettoIl IS NULL AND c.ordine > ? AND EXISTS (SELECT 1 FROM copia WHERE capitolo = c.id AND stato = 'archiviata') ORDER BY c.ordine LIMIT 1").get(serie, fino ?? -1)?.id as number | undefined
+      const dopo = db.prepare("SELECT c.id FROM capitolo c WHERE c.serie = ? AND c.lettoIl IS NULL AND c.scartatoIl IS NULL AND c.ordine > ? AND EXISTS (SELECT 1 FROM copia WHERE capitolo = c.id AND stato = 'archiviata') ORDER BY c.ordine LIMIT 1").get(serie, fino ?? -1)?.id as number | undefined
       return dopo === undefined ? qui() : { capitolo: dopo, copia: copiaDi(dopo)!, ...visibile(copiaDi(dopo)!, { pagina: 0, frazione: 0 }), quando: 0 }
     },
 

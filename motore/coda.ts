@@ -95,11 +95,10 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
       dati = { numero: l.numero, sito, lingua: l.lingua, ref: l.ref, indirizzo: l.indirizzo, pagine, ...(l.gruppo && { gruppo: l.gruppo }), ...(l.titoloCap && { titolo: l.titoloCap }), ...(l.uscitoIl && { uscitoIl: l.uscitoIl }) }
       cartella = await k.concludi(dati)
     } catch (e) { await k.annulla(); throw e }
-    if (esiste(l.copia)) { registraPagine(db, l.copia, cartella, dati); o.archiviato?.(l.serie, l.lingua) }
-    else await archivio.cestina(cartella) // serie eliminata nel frattempo
+    if (inCorso(l.copia)) { registraPagine(db, l.copia, cartella, dati); o.archiviato?.(l.serie, l.lingua) }
+    else await archivio.cestina(cartella) // tolta dai download o serie eliminata nel frattempo
   }
   const inCorso = (copia: number) => db.prepare('SELECT stato FROM copia WHERE id = ?').get(copia)?.stato === 'in corso'
-  const esiste = (copia: number) => db.prepare('SELECT 1 FROM copia WHERE id = ?').get(copia) !== undefined
 
   function esito(sito: Sito, l: Lavoro, e: unknown) {
     if (e instanceof Interrotta) { if (inCorso(l.copia)) stato(l.copia, 'in coda'); return }

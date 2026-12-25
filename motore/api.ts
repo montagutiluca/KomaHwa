@@ -19,6 +19,7 @@ import type { Consegna, Vista } from './consegna.ts'
 import type { Copertine } from './copertine.ts'
 import type { Fonti } from './fonti.ts'
 import type { Doppie } from './copie-doppie.ts'
+import type { Scarti } from './scarti.ts'
 import { AUTOMATICHE, type Automatica } from '../comune/scelta-fonte.ts'
 import type { DaCercare, Importazione, Voce } from './importa.ts'
 import type { Lettura } from './lettura.ts'
@@ -28,7 +29,7 @@ import type { Tagli } from './tagli.ts'
 import type { Uscite } from './uscite.ts'
 
 export type Parti = {
-  db: DatabaseSync; archivio: Archivio; coda: Coda; libreria: Libreria; fonti: Fonti; qualita: Qualita; campioni: ProveVisive; tagli: Tagli; lettura: Lettura; doppie: Doppie; copertine: Copertine; consegna: Consegna; importazione: Importazione
+  db: DatabaseSync; archivio: Archivio; coda: Coda; libreria: Libreria; fonti: Fonti; qualita: Qualita; campioni: ProveVisive; tagli: Tagli; lettura: Lettura; doppie: Doppie; scarti: Scarti; copertine: Copertine; consegna: Consegna; importazione: Importazione
   aggiorna(serie: number): Promise<{ nuovi: number[]; errori: ErroreSito[] }>; uscite: Uscite
   ora(): number; versione: string; cartellaArchivio: string
   /** Nomi con cui l'app può essere aperta, oltre a questo computer. */
@@ -182,7 +183,7 @@ export function creaApp(p: Parti): Api {
       byte: db.prepare('SELECT coalesce(sum(p.byte), 0) n FROM pagina p JOIN copia k ON k.id = p.copia JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ?').get(n)!.n,
       collegamenti: db.prepare('SELECT sito, indirizzo, aggiornatoIl FROM collegamento WHERE serie = ? ORDER BY ordine').all(n).map((l) => { const f = info.get(String(l.sito)); return { ...l, nome: f?.nome ?? l.sito, modo: f?.modo ?? 'tolta', ...(pause.has(String(l.sito)) && { pausa: pause.get(String(l.sito)) }) } }),
       piattaforme: libreria.piattaforme(n), qualita: qualita.esiti(n), riprendi: lettura.riprendi(n),
-      capitoli: db.prepare('SELECT id, numero, titolo, uscitoIl, lettoIl FROM capitolo WHERE serie = ? ORDER BY ordine DESC, id DESC').all(n).map((c) => ({ ...c, copie: (copie.get(c.id!) ?? []).map(({ capitolo: _, ...k }) => k) })),
+      capitoli: db.prepare('SELECT id, numero, titolo, uscitoIl, lettoIl, scartatoIl FROM capitolo WHERE serie = ? ORDER BY ordine DESC, id DESC').all(n).map(({ scartatoIl, ...c }) => ({ ...c, scartato: scartatoIl !== null, copie: (copie.get(c.id!) ?? []).map(({ capitolo: _, ...k }) => k) })),
     }
   })
   app.patch<{ Params: { id: number }; Body: { stato?: StatoLettura; voto?: number | null; note?: string | null; etichette?: string[]; scarica?: ModoScarica } }>('/api/serie/:id', {
@@ -251,13 +252,15 @@ export function creaApp(p: Parti): Api {
       titolo: s.titolo, riprendi: lettura.riprendi(r.params.id),
       capitoli: db.prepare(`SELECT c.id, c.numero, c.titolo, c.lettoIl IS NOT NULL letto, p.pagina, p.frazione, p.copia dove,
           (SELECT max(k.stato IN ('in coda', 'in corso')) FROM copia k WHERE k.capitolo = c.id) attesa, EXISTS (SELECT 1 FROM copia k WHERE k.capitolo = c.id AND k.accesso = 'libero' AND k.stato = 'disponibile' AND instr(?1, k.lingua)) scaricabile
-        FROM capitolo c LEFT JOIN posizione p ON p.capitolo = c.id WHERE c.serie = ?2 AND EXISTS (SELECT 1 FROM copia k WHERE k.capitolo = c.id AND (instr(?1, k.lingua) OR k.stato = 'archiviata')) ORDER BY c.ordine, c.id`).all(lingue, r.params.id).map((c) => {
+        FROM capitolo c LEFT JOIN posizione p ON p.capitolo = c.id WHERE c.serie = ?2 AND c.scartatoIl IS NULL AND EXISTS (SELECT 1 FROM copia k WHERE k.capitolo = c.id AND (instr(?1, k.lingua) OR k.stato = 'archiviata')) ORDER BY c.ordine, c.id`).all(lingue, r.params.id).map((c) => {
         const copia = lettura.copiaDi(Number(c.id)) ?? null
         return { id: c.id, numero: c.numero, titolo: c.titolo, copia, letto: c.letto === 1, attesa: c.attesa === 1, scaricabile: c.scaricabile === 1, ...(copia !== null && c.dove === copia && { punto: { pagina: c.pagina, frazione: c.frazione } }) }
       }),
     }
   })
   app.post<{ Body: { capitoli: number[]; letto: boolean } }>('/api/capitoli/letti', { schema: { body: oggetto({ capitoli: ids, letto: { type: 'boolean' } }) } }, async (r) => { const cambiati = lettura.segna(r.body.capitoli, r.body.letto); avvisa('serie'); return { cambiati } })
+  app.post<{ Body: { capitoli: number[]; file: 'tieni' | 'cestina' } }>('/api/capitoli/scarta', { schema: { body: oggetto({ capitoli: ids, file: { enum: ['tieni', 'cestina'] } }) } }, async (r) => { const x = await p.scarti.scarta(r.body.capitoli, r.body.file === 'cestina'); avvisa('serie'); return x })
+  app.post<{ Body: { capitoli: number[] } }>('/api/capitoli/ripristina', { schema: { body: oggetto({ capitoli: ids }) } }, async (r) => { const cambiati = p.scarti.ripristina(r.body.capitoli); avvisa('serie'); return { cambiati } })
   app.post<{ Body: { capitoli: number[] } }>('/api/capitoli/scarica', { schema: { body: oggetto({ capitoli: ids }) } }, async (r) => {
     let aggiunti = 0, saltati = 0
     const ordine = db.prepare('SELECT serie, ordine FROM capitolo WHERE id = ?'), posto = new Map(r.body.capitoli.map((c) => [c, ordine.get(c)]))
@@ -309,8 +312,8 @@ export function creaApp(p: Parti): Api {
     const su = await archivio.pronto(), avanti = coda.avanzamento()
     return {
       ...coda.stato(), archivio: su, libero: su ? await archivio.spazioLibero() : null, usato: db.prepare('SELECT coalesce(sum(byte), 0) n FROM pagina').get()!.n,
-      righe: db.prepare(`SELECT k.id copia, c.serie, s.titolo, c.numero, k.sito, k.lingua, k.stato, q.errore, q.prossimo FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo JOIN serie s ON s.id = c.serie
-        ORDER BY k.stato = 'in corso' DESC, q.aggiuntaIl, c.serie, c.ordine`).all().map((x) => ({ ...x, ...(avanti.has(Number(x.copia)) && { avanzamento: avanti.get(Number(x.copia)) }) })),
+      righe: db.prepare(`SELECT k.id copia, c.id capitolo, c.serie, s.titolo, c.numero, k.sito, k.lingua, k.stato, q.errore, q.prossimo, EXISTS (SELECT 1 FROM copia x WHERE x.capitolo = c.id AND x.stato = 'archiviata') salvato FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo JOIN serie s ON s.id = c.serie
+        ORDER BY k.stato = 'in corso' DESC, q.aggiuntaIl, c.serie, c.ordine`).all().map((x) => ({ ...x, salvato: x.salvato === 1, ...(avanti.has(Number(x.copia)) && { avanzamento: avanti.get(Number(x.copia)) }) })),
     }
   })
   app.put<{ Body: { sospesa: boolean } }>('/api/coda', { schema: { body: oggetto({ sospesa: { type: 'boolean' } }) } }, async (r) => { coda.sospendi(r.body.sospesa); return { ok: true } })

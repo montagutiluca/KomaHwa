@@ -88,6 +88,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
       const numero = numeroPulito(c.numero), lingua = c.lingua ?? 'en', chiave = [sito, c.gruppo ?? '', lingua] as const
       db.prepare(NUOVO).run(serie, numero, Number.parseFloat(numero) || 0, c.titolo ?? null, c.uscitoIl ?? null)
       const capitolo = db.prepare('SELECT id FROM capitolo WHERE serie = ? AND numero = ?').get(serie, numero)!.id as number
+      db.prepare('UPDATE capitolo SET scartatoIl = NULL WHERE id = ?').run(capitolo) // se lo salva, lo vuole
       db.prepare(`INSERT INTO copia (capitolo, sito, gruppo, lingua, ref, indirizzo, stato) VALUES (?, ?, ?, ?, ?, ?, 'da salvare a mano')
         ON CONFLICT (capitolo, sito, gruppo, lingua) DO UPDATE SET ref = excluded.ref, indirizzo = excluded.indirizzo, accesso = 'libero'`).run(capitolo, ...chiave, c.ref, c.indirizzo)
       return { capitolo, copia: db.prepare('SELECT id FROM copia WHERE capitolo = ? AND sito = ? AND gruppo = ? AND lingua = ?').get(capitolo, ...chiave)!.id as number }
@@ -100,7 +101,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
         if (!db.prepare('SELECT 1 FROM collegamento WHERE serie = ? AND sito <> ?').get(serie, sito)) throw new ErroreUtente('È l’unica sorgente della serie: prima collegane un’altra')
         if (db.prepare(`SELECT 1 FROM copia WHERE ${miei} AND sito = ? AND stato = 'in corso'`).get(serie, sito)) throw new ErroreUtente('Un capitolo di questa sorgente è in corso di download: aspetta che finisca')
         db.prepare(`DELETE FROM copia WHERE ${miei} AND sito = ? AND stato <> 'archiviata'`).run(serie, sito)
-        db.prepare('DELETE FROM capitolo WHERE serie = ? AND lettoIl IS NULL AND NOT EXISTS (SELECT 1 FROM copia WHERE capitolo = capitolo.id)').run(serie)
+        db.prepare('DELETE FROM capitolo WHERE serie = ? AND lettoIl IS NULL AND scartatoIl IS NULL AND NOT EXISTS (SELECT 1 FROM copia WHERE capitolo = capitolo.id)').run(serie)
         db.prepare('DELETE FROM collegamento WHERE serie = ? AND sito = ?').run(serie, sito); db.prepare('DELETE FROM qualita WHERE serie = ? AND sito = ?').run(serie, sito)
         db.prepare('UPDATE serie SET fonte = NULL WHERE id = ? AND fonte = ?').run(serie, sito)
         return String(l.ref)
@@ -122,7 +123,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
       const lingue = JSON.parse(s.lingue) as Lingua[], visti = new Set<number>(), nuovi = new Map<number, Set<Lingua>>()
       const libera = db.prepare("SELECT 1 FROM copia WHERE capitolo = ? AND lingua = ? AND accesso = 'libero' LIMIT 1")
       const nota = db.prepare('SELECT 1 FROM copia WHERE capitolo = ? AND sito = ? LIMIT 1')
-      const capNuovo = db.prepare(NUOVO), capDi = db.prepare('SELECT id FROM capitolo WHERE serie = ? AND numero = ?')
+      const capNuovo = db.prepare(NUOVO), capDi = db.prepare('SELECT id, scartatoIl FROM capitolo WHERE serie = ? AND numero = ?')
       const copia = db.prepare(`INSERT INTO copia (capitolo, sito, gruppo, lingua, ref, indirizzo, accesso, stato) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (capitolo, sito, gruppo, lingua) DO UPDATE SET ref = excluded.ref, indirizzo = excluded.indirizzo, accesso = excluded.accesso`)
       transazione(db, () => {
@@ -134,10 +135,10 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
           for (const x of capitoli) {
             const numero = numeroPulito(x.numero), lingua = x.lingua ?? 'en', accesso = x.accesso ?? 'libero'
             capNuovo.run(serie, numero, Number.parseFloat(numero) || 0, x.titolo ?? null, x.uscitoIl ?? null)
-            const cap = capDi.get(serie, numero)!.id as number
+            const { id: cap, scartatoIl } = capDi.get(serie, numero) as { id: number; scartatoIl: number | null }
             visti.add(cap)
             const vecchio = massimo !== null && (Number.parseFloat(numero) || 0) < massimo && !nota.get(cap, sito)
-            if (!vecchio && l.aggiornatoIl !== null && accesso === 'libero' && lingue.includes(lingua) && !libera.get(cap, lingua)) nuovi.set(cap, (nuovi.get(cap) ?? new Set()).add(lingua))
+            if (!vecchio && scartatoIl === null && l.aggiornatoIl !== null && accesso === 'libero' && lingue.includes(lingua) && !libera.get(cap, lingua)) nuovi.set(cap, (nuovi.get(cap) ?? new Set()).add(lingua))
             copia.run(cap, sito, x.gruppo ?? '', lingua, x.ref, x.indirizzo, accesso, manuale(sito) ? 'da salvare a mano' : 'disponibile')
           }
           db.prepare('UPDATE collegamento SET aggiornatoIl = ? WHERE id = ?').run(ora(), l.id)
@@ -169,7 +170,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
     // Prima l'ordine delle sorgenti, poi il gruppo preferito.
     sceglieCopia(capitolo, lingua, ordine) {
       const k = db.prepare(`SELECT k.id, k.sito, c.serie FROM copia k JOIN capitolo c ON c.id = k.capitolo LEFT JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito
-        WHERE k.capitolo = ?1 AND k.lingua = ?2 AND k.accesso = 'libero' AND k.stato = 'disponibile'
+        WHERE k.capitolo = ?1 AND k.lingua = ?2 AND k.accesso = 'libero' AND k.stato = 'disponibile' AND c.scartatoIl IS NULL
           AND NOT EXISTS (SELECT 1 FROM copia WHERE capitolo = ?1 AND lingua = ?2 AND stato IN ('in coda', 'in corso', 'archiviata', 'errore'))
         ORDER BY k.gruppo = coalesce(l.gruppo, '') DESC, k.id`).all(capitolo, lingua) as { id: number; sito: Sito; serie: number }[]
       if (k.length < 2) return k[0]?.id
@@ -188,7 +189,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
     },
     piattaforme: (serie) => db.prepare(`
       WITH k AS (SELECT k.sito, k.lingua, c.id, c.numero, c.ordine, max(k.accesso = 'libero') libero, max(k.accesso = 'pagamento') pag, max(k.stato = 'archiviata') arch
-        FROM copia k JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ? GROUP BY k.sito, k.lingua, c.id)
+        FROM copia k JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ? AND c.scartatoIl IS NULL GROUP BY k.sito, k.lingua, c.id)
       SELECT sito, lingua, count(*) totale, sum(libero) liberi, sum(NOT libero AND pag) aPagamento, sum(NOT libero AND NOT pag) registrazione, sum(arch) archiviati,
         (SELECT numero FROM k x WHERE x.sito = k.sito AND x.lingua = k.lingua ORDER BY ordine DESC LIMIT 1) ultimo,
         (SELECT numero FROM k x WHERE x.sito = k.sito AND x.lingua = k.lingua AND libero ORDER BY ordine DESC LIMIT 1) ultimoLibero
@@ -196,14 +197,14 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
 
     elenco(f) {
       const righe = db.prepare(`
-        WITH letti AS (SELECT serie, max(ordine) fino, max(lettoIl) lettoIl FROM capitolo WHERE lettoIl IS NOT NULL GROUP BY serie),
+        WITH letti AS (SELECT serie, max(ordine) fino, max(lettoIl) lettoIl FROM capitolo WHERE lettoIl IS NOT NULL AND scartatoIl IS NULL GROUP BY serie),
         capitoli AS (SELECT c.serie, max(c.ordine) ultimo, max(c.uscitoIl) uscitoIl, sum(c.ordine > coalesce(l.fino, -1)) daLeggere FROM capitolo c JOIN serie s ON s.id = c.serie LEFT JOIN letti l ON l.serie = c.serie
-          WHERE EXISTS (SELECT 1 FROM copia k WHERE k.capitolo = c.id AND instr(s.lingue, k.lingua)) GROUP BY c.serie),
-        archivio AS (SELECT c.serie, count(DISTINCT c.id) n, count(DISTINCT iif(c.ordine > coalesce(l.fino, -1), c.id, NULL)) pronti FROM capitolo c JOIN copia k ON k.capitolo = c.id AND k.stato = 'archiviata' LEFT JOIN letti l ON l.serie = c.serie GROUP BY c.serie)
+          WHERE c.scartatoIl IS NULL AND EXISTS (SELECT 1 FROM copia k WHERE k.capitolo = c.id AND instr(s.lingue, k.lingua)) GROUP BY c.serie),
+        archivio AS (SELECT c.serie, count(DISTINCT c.id) n, count(DISTINCT iif(c.ordine > coalesce(l.fino, -1), c.id, NULL)) pronti FROM capitolo c JOIN copia k ON k.capitolo = c.id AND k.stato = 'archiviata' LEFT JOIN letti l ON l.serie = c.serie WHERE c.scartatoIl IS NULL GROUP BY c.serie)
         SELECT s.id, s.titolo, s.titoliAlt, s.stato, s.voto, s.etichette, s.lingue, s.copertina, l.lettoIl, c.uscitoIl, coalesce(c.daLeggere, 0) daLeggere, coalesce(a.pronti, 0) pronti, coalesce(a.n, 0) archiviati,
           (SELECT json_group_array(sito ORDER BY ordine) FROM collegamento WHERE serie = s.id) siti,
-          (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = l.fino LIMIT 1) letto, (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = c.ultimo LIMIT 1) ultimo,
-          (SELECT iif(c.lettoIl IS NULL, 1, NULL) FROM posizione p JOIN capitolo c ON c.id = p.capitolo WHERE c.serie = s.id ORDER BY p.quando DESC LIMIT 1) aMeta
+          (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = l.fino AND scartatoIl IS NULL LIMIT 1) letto, (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = c.ultimo AND scartatoIl IS NULL LIMIT 1) ultimo,
+          (SELECT iif(c.lettoIl IS NULL, 1, NULL) FROM posizione p JOIN capitolo c ON c.id = p.capitolo WHERE c.serie = s.id AND c.scartatoIl IS NULL ORDER BY p.quando DESC LIMIT 1) aMeta
         FROM serie s LEFT JOIN letti l ON l.serie = s.id LEFT JOIN capitoli c ON c.serie = s.id LEFT JOIN archivio a ON a.serie = s.id`).all()
         .map((r) => ({ ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null)), titoliAlt: JSON.parse(String(r.titoliAlt)), etichette: JSON.parse(String(r.etichette)), lingue: JSON.parse(String(r.lingue)), siti: [...new Set(JSON.parse(String(r.siti)))] }) as RigaLibreria)
       const q = perRicerca(f.testo ?? ''), titolo = (a: RigaLibreria, b: RigaLibreria) => a.titolo.localeCompare(b.titolo, 'it', { numeric: true })

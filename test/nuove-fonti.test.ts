@@ -53,6 +53,11 @@ test('Atsumaru: ogni gruppo è una copia; i mezzi capitoli doppi si scartano', a
   assert.deepEqual(new Set(c.filter((x) => x.numero === '210').map((x) => x.gruppo)), new Set(['Asura', 'Delta', 'Beta', 'Epsilon', 'Alpha'])); assert.ok(c.every((x) => x.ref.startsWith('jWWxe/') && x.accesso !== 'pagamento'))
 })
 test('Atsumaru: pagine dal CDN con misure', async () => { const p = await atsu().f.pagine('jWWxe/S1PZUA'); assert.deepEqual(p[0], { url: 'https://cdn.atsu.moe/static/pages/S1PZUA/0.jpeg', larghezza: 720, altezza: 18280 }); assert.equal(p.length, 3) })
+test('Atsumaru: un capitolo elencato senza pagine non esiste più', async () => {
+  const v = JSON.parse(Buffer.from(campione('atsumaru-capitoli.json')).toString()), vuoto = { ...v.chapters[0], id: 'Vuoto1', number: 300, pageCount: 0 }; v.chapters.push(vuoto)
+  const r = reteFinta((u) => u.includes('/api/manga/info') ? Buffer.from(JSON.stringify(v)) : u.includes('/api/read/') ? Buffer.from('{"readChapter":{"id":"Vuoto1","pages":[]}}') : campione('atsumaru-serie.json')), f = creaAtsumaru(r.rete)
+  assert.ok(!(await f.capitoli('jWWxe')).some((c) => c.numero === '300')); await assert.rejects(f.pagine('jWWxe/Vuoto1'), /non ha pagine/)
+})
 
 // ---- Madara
 const GD = 'https://gdscans.com', SR = GD + '/manga/kumo-shounen/'

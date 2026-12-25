@@ -51,13 +51,13 @@ main { max-width: 1240px; margin: auto; padding: 28px 24px 96px }
 .koma { display: flex; gap: 3px; align-items: center; height: 14px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--accento) }
 .koma i { width: 11px; height: 11px; border: 1.5px solid var(--accento); border-radius: 2px } .koma i.p { background: var(--accento) } .koma span { margin-left: 4px }
 .griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 24px 18px } .griglia .cop { border-radius: 8px; margin-bottom: 8px; position: relative }
-.barra-scelta { position: fixed; z-index: 12; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; background: var(--scheda); border: 1px solid var(--controllo); border-radius: 12px; box-shadow: var(--ombra) }
+.barra-scelta > b { white-space: nowrap } .barra-scelta { width: max-content; max-width: calc(100vw - 16px); position: fixed; z-index: 12; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; background: var(--scheda); border: 1px solid var(--controllo); border-radius: 12px; box-shadow: var(--ombra) }
 
 /* Scheda serie */
 .serie { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 32px; align-items: start } .serie > .cop { border-radius: 10px }
 .dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 20px; margin: 20px 0; padding: 16px 0; border-block: 1px solid var(--bordo) } dt { font-size: 13px; color: var(--testo-2) } dd { font-weight: 550 }
 .cella { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; min-height: 56px; padding: 6px 16px; border-bottom: 1px solid var(--bordo) } .cella:last-child { border: 0 } .cella.letta .nome { color: var(--testo-2) } .nome { font-weight: 550 }
-.pannello { background: var(--scheda); border: 1px solid var(--bordo); border-radius: 12px; padding: 18px } .pannello + .pannello, .elenco + .pannello, .pannello + .elenco { margin-top: 16px }
+.pannello { background: var(--scheda); border: 1px solid var(--bordo); border-radius: 12px; padding: 18px } .pannello + .pannello, .elenco + .pannello, .barra-scelta + .pannello, .pannello + .elenco { margin-top: 16px }
 .barra { height: 6px; border-radius: 3px; background: var(--tenue); overflow: hidden } .barra i { display: block; height: 100%; background: var(--accento) }
 .nota { display: flex; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--avviso-tenue); color: var(--avviso); font-size: 14px } .nota.err { background: var(--errore-tenue); color: var(--errore) }
 .vuoto { text-align: center; padding: 72px 20px; max-width: 440px; margin: auto } .vuoto svg.g { width: 96px; margin-bottom: 20px } .vuoto p { color: var(--testo-2); margin: 8px 0 20px }
@@ -89,7 +89,7 @@ dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
   .filtri { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 3px 16px; scrollbar-width: none } .filtri > * { flex: none }
   .riga, .scegliendo .riga { grid-template-columns: 56px minmax(0, 1fr) 44px; padding: 12px; gap: 12px } .scegliendo .riga { grid-template-columns: 22px 56px minmax(0, 1fr) } .scegliendo .riga > .b { display: none } .riga > .cap { grid-column: 2; grid-row: 2 } .scegliendo .riga > .cap { grid-column: 3 } .riga > .cop { grid-row: 1 / 3 } .scegliendo .riga > .cop { grid-row: 1 / 3; grid-column: 2 } .scegliendo .riga > input { grid-row: 1 / 3 } .riga > .b { grid-column: 3; grid-row: 1 / 3 }
   .griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px } .serie { grid-template-columns: 104px minmax(0, 1fr); gap: 16px } .serie > div { display: contents } .serie .resto { grid-column: 1 / -1 } .sorg { width: 100%; margin: 0 0 18px } .dati { grid-template-columns: 1fr 1fr; margin: 4px 0 16px } .cella { gap: 10px; padding: 6px 12px } .serie .testa-elenco .sec { display: none }
-  .opz { grid-template-columns: 1fr } .opz > :last-child { justify-self: start } .barra-scelta { left: 8px; right: 8px; bottom: 80px; transform: none; justify-content: space-between } .barra-scelta .b span { display: none } .barra-scelta .b { width: 44px; padding: 0 }
+  .opz { grid-template-columns: 1fr } .opz > :last-child { justify-self: start } .barra-scelta { width: auto; left: 8px; right: 8px; bottom: 80px; transform: none; justify-content: space-between } .barra-scelta .b span { display: none } .barra-scelta .b { width: 44px; padding: 0 }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important } }
 
@@ -97,7 +97,7 @@ dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 32px);
 @media (max-width: 640px) { .messaggio { bottom: 86px } }
 .b:disabled { opacity: .55; cursor: default } .b[aria-busy="true"] { cursor: progress }
 .salta { position: fixed; z-index: 100; left: 12px; top: -60px } .salta:focus { top: 12px; background: var(--scheda) }
-.riga, .cella { content-visibility: auto; contain-intrinsic-size: auto 98px } .cella { contain-intrinsic-size: auto 57px }
+.riga, .cella { content-visibility: auto; contain-intrinsic-size: auto 98px } @media (max-width: 640px) { .corto { width: 44px; padding: 0 } .corto span { display: none } } .cella { contain-intrinsic-size: auto 57px }
 .griglia li { content-visibility: auto; contain-intrinsic-size: auto 320px }
 .cop img { display: block; width: 100%; height: 100%; object-fit: cover }
 .ossa { height: 74px; border-bottom: 1px solid var(--bordo); background: linear-gradient(90deg, transparent, var(--tenue), transparent) 0 0 / 200% 100%; animation: ossa 1.4s linear infinite } @keyframes ossa { from { background-position: 200% 0 } to { background-position: 0 0 } }

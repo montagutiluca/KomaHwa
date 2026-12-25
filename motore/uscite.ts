@@ -26,7 +26,7 @@ export function creaUscite({ db, ora, sorgenti, coda, aggiorna, cambiata, trovat
   const novita = () => db.prepare(`SELECT c.id capitolo, c.serie, s.titolo, s.copertina, c.numero, c.titolo nome, c.trovatoIl, c.lettoIl IS NOT NULL letto, k.stato, k.sito, k.indirizzo
     FROM capitolo c JOIN serie s ON s.id = c.serie JOIN copia k ON k.id = (SELECT id FROM copia WHERE capitolo = c.id AND accesso = 'libero' AND instr(s.lingue, lingua)
       ORDER BY CASE stato WHEN 'archiviata' THEN 0 WHEN 'in corso' THEN 1 WHEN 'in coda' THEN 2 WHEN 'errore' THEN 3 WHEN 'disponibile' THEN 4 ELSE 5 END, id LIMIT 1)
-    WHERE c.trovatoIl > ? ORDER BY c.trovatoIl DESC, s.titolo, c.ordine DESC LIMIT 300`).all(ora() - 30 * GIORNO).map((r) => ({ ...r, letto: r.letto === 1 }) as Novita)
+    WHERE c.trovatoIl > ? AND c.scartatoIl IS NULL ORDER BY c.trovatoIl DESC, s.titolo, c.ordine DESC LIMIT 300`).all(ora() - 30 * GIORNO).map((r) => ({ ...r, letto: r.letto === 1 }) as Novita)
 
   async function esegui() {
     const il = ora(), serie = db.prepare("SELECT id FROM serie WHERE stato IN ('lettura', 'daLeggere', 'pausa') ORDER BY id").all().map((s) => Number(s.id)), errori = new Map<Sito, string>()
@@ -67,7 +67,7 @@ export function creaUscite({ db, ora, sorgenti, coda, aggiorna, cambiata, trovat
     async ferma() { accesa = false; chiusa = true; clearTimeout(sveglia); await corso?.catch(() => {}) },
     stato() {
       const u = leggi<Fatto>('ultimo')
-      return { ultimo: u?.il ?? null, prossimo: +prossimoOrario(new Date(ora())), inCorso: corso !== null, ...avanti, errori: u?.errori ?? [], daVedere: Number(db.prepare('SELECT count(*) n FROM capitolo WHERE trovatoIl > ? AND lettoIl IS NULL').get(leggi<number>('viste') ?? 0)!.n) }
+      return { ultimo: u?.il ?? null, prossimo: +prossimoOrario(new Date(ora())), inCorso: corso !== null, ...avanti, errori: u?.errori ?? [], daVedere: Number(db.prepare('SELECT count(*) n FROM capitolo WHERE trovatoIl > ? AND lettoIl IS NULL AND scartatoIl IS NULL').get(leggi<number>('viste') ?? 0)!.n) }
     },
     novita,
     viste() { scrivi('viste', ora()) },

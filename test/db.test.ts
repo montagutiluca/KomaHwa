@@ -50,7 +50,7 @@ test('ambiente: valori predefiniti e password obbligatoria fuori da questo compu
 test('le serie con due voci dello stesso sito tengono la prima', () => {
   const c = mkdtempSync(join(tmpdir(), 'kh-')), f = join(c, 'k.db')
   try {
-    const a = apriDb(f); a.exec("DROP INDEX IF EXISTS collegamento_sito; ALTER TABLE serie DROP COLUMN automatica; ALTER TABLE serie DROP COLUMN lettoFino; ALTER TABLE serie DROP COLUMN lettoFinoIl; PRAGMA user_version = 2; INSERT INTO serie (id, titolo) VALUES (1, 'A'), (2, 'B'); INSERT INTO collegamento (serie, sito, ref, ordine) VALUES (1, 'x', 'volumi', 1), (1, 'x', 'giusta', 0), (1, 'y', 'a', 2), (2, 'x', 'b', 0)"); a.close()
+    const a = apriDb(f); a.exec("DROP INDEX IF EXISTS collegamento_sito; ALTER TABLE serie DROP COLUMN automatica; ALTER TABLE serie DROP COLUMN lettoFino; ALTER TABLE serie DROP COLUMN lettoFinoIl; ALTER TABLE capitolo DROP COLUMN scartatoIl; PRAGMA user_version = 2; INSERT INTO serie (id, titolo) VALUES (1, 'A'), (2, 'B'); INSERT INTO collegamento (serie, sito, ref, ordine) VALUES (1, 'x', 'volumi', 1), (1, 'x', 'giusta', 0), (1, 'y', 'a', 2), (2, 'x', 'b', 0)"); a.close()
     const b = apriDb(f); assert.deepEqual(b.prepare('SELECT ref FROM collegamento ORDER BY ref').all().map((r) => r.ref), ['a', 'b', 'giusta']); assert.deepEqual(b.prepare('SELECT automatica FROM serie').all().map((r) => r.automatica), ['qualita', 'qualita'])
     assert.throws(() => b.exec("INSERT INTO collegamento (serie, sito, ref) VALUES (1, 'x', 'z')"), /UNIQUE/); b.close()
   } finally { rmSync(c, { recursive: true, force: true }) }

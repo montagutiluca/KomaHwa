@@ -1,11 +1,12 @@
 import type { SerieTrovata } from '../comune/tipi.ts'
+import { ErroreSorgente } from '../comune/errore.ts'
 import { numeroPulito } from '../comune/numero.ts'
 import type { Rete } from '../motore/rete.ts'
 import { assoluto, cambiato, esige, lettore } from './html.ts'
 import type { Sorgente } from './tipi.ts'
 
 const SITO = 'https://atsu.moe', CDN = 'https://cdn.atsu.moe', ID = /^[\w-]+$/
-type Capitolo = { id: string; number: number; title?: string; scanId: string }
+type Capitolo = { id: string; number: number; title?: string; scanId: string; pageCount?: number }
 type Scheda = { id: string; title: string; englishTitle?: string | null; otherNames?: string[]; poster?: string | { image?: string } | null; posterSmall?: string; medium?: string }
 
 /** È un aggregatore: lo stesso capitolo può arrivare da più gruppi, e ogni gruppo è una copia distinta. */
@@ -35,7 +36,8 @@ export function creaAtsumaru(rete: Rete): Sorgente {
     async serie(ref) { esige('Atsumaru', ref, ID); return trovata(await scheda(ref)) },
     async capitoli(ref) {
       esige('Atsumaru', ref, ID)
-      const s = await scheda(ref), { chapters } = await dati<{ chapters: Capitolo[] }>('/api/manga/info?mangaId=' + ref, (v) => Array.isArray(v?.chapters) && v.chapters.every((c: any) => ID.test(c?.id) && typeof c.number === 'number'))
+      const s = await scheda(ref), { chapters: tutti } = await dati<{ chapters: Capitolo[] }>('/api/manga/info?mangaId=' + ref, (v) => Array.isArray(v?.chapters) && v.chapters.every((c: any) => ID.test(c?.id) && typeof c.number === 'number'))
+      const chapters = tutti.filter((c) => c.pageCount !== 0) // svuotati dal gruppo, di solito vecchi avvisi: restano nell'elenco senza pagine
       const gruppi = new Map(s.scanlators?.map((x) => [x.id, x.name])), date = new Map(s.chapters?.map((x) => [x.id, x.createdAt])), interi = new Map<string, Set<number>>()
       for (const c of chapters) if (Number.isInteger(c.number)) interi.set(c.scanId, (interi.get(c.scanId) ?? new Set()).add(c.number))
       // Un gruppo che divide in 210.1, 210.2… un capitolo che altri danno intero farebbe comparire capitoli doppi.
@@ -44,7 +46,8 @@ export function creaAtsumaru(rete: Rete): Sorgente {
     },
     async pagine(ref) {
       esige('Atsumaru', ref, /^[\w-]+\/[\w-]+$/)
-      const [serie, capitolo] = ref.split('/'), r = await dati<{ readChapter: { pages: { image: string; number: number; width?: number; height?: number }[] } }>(`/api/read/chapter?mangaId=${serie}&chapterId=${capitolo}`, (v) => Array.isArray(v?.readChapter?.pages) && v.readChapter.pages.length > 0 && v.readChapter.pages.every((p: any) => typeof p?.image === 'string'))
+      const [serie, capitolo] = ref.split('/'), r = await dati<{ readChapter: { pages: { image: string; number: number; width?: number; height?: number }[] } }>(`/api/read/chapter?mangaId=${serie}&chapterId=${capitolo}`, (v) => Array.isArray(v?.readChapter?.pages) && v.readChapter.pages.every((p: any) => typeof p?.image === 'string'))
+      if (!r.readChapter.pages.length) throw new ErroreSorgente('formato', 'Su Atsumaru il capitolo non ha pagine: può essere un avviso tolto dal gruppo')
       return r.readChapter.pages.sort((a, b) => a.number - b.number).map((p) => ({ url: immagine(p.image), ...(p.width && p.height && { larghezza: p.width, altezza: p.height }) }))
     },
   }

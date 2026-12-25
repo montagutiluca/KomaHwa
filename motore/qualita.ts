@@ -69,7 +69,7 @@ export function creaQualita({ db, rete, sorgenti, ora, inPausa, bloccata }: { db
 
   function comune(serie: number, lingua: Lingua): CopiaComune[] {
     const copie = db.prepare(`SELECT c.id, c.numero, c.ordine, k.sito, k.ref FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito
-      WHERE c.serie = ? AND k.lingua = ? AND k.accesso = 'libero' ORDER BY l.ordine, k.gruppo = coalesce(l.gruppo, '') DESC, k.id`).all(serie, lingua) as CopiaComune[]
+      WHERE c.serie = ? AND k.lingua = ? AND k.accesso = 'libero' AND c.scartatoIl IS NULL ORDER BY l.ordine, k.gruppo = coalesce(l.gruppo, '') DESC, k.id`).all(serie, lingua) as CopiaComune[]
     const per = new Map<number, Map<Sito, CopiaComune>>()
     for (const k of copie) if (sorgenti.has(k.sito) && !inPausa(k.sito)) { const m = per.get(k.id) ?? new Map(); per.set(k.id, m); if (!m.has(k.sito)) m.set(k.sito, k) }
     // Il capitolo presente in più sorgenti; a parità, uno già salvato dai siti a mano, così si confrontano anche quelli; poi il più recente.
@@ -84,7 +84,7 @@ export function creaQualita({ db, rete, sorgenti, ora, inPausa, bloccata }: { db
     const prima = (db.prepare('SELECT sito, capitolo, punteggio, incompleta, misure FROM qualita WHERE serie = ? AND lingua = ?').all(serie, lingua) as { sito: Sito; capitolo: string; punteggio: number; incompleta: number; misure: string }[]).map((r): Voce => ({ sito: r.sito, capitolo: r.capitolo, punteggio: r.punteggio, incompleta: r.incompleta === 1, m: JSON.parse(r.misure) }))
     const copie = new Map<Sito, Map<string, number>>() // sito, numero, copia: dal capitolo più recente
     for (const k of db.prepare(`SELECT k.id, k.sito, c.numero FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito
-      WHERE c.serie = ? AND k.lingua = ? AND k.stato = 'archiviata' ORDER BY c.ordine DESC, k.id`).all(serie, lingua) as { id: number; sito: Sito; numero: string }[]) { const m = copie.get(k.sito) ?? new Map<string, number>(); copie.set(k.sito, m); if (!m.has(k.numero)) m.set(k.numero, k.id) }
+      WHERE c.serie = ? AND k.lingua = ? AND k.stato = 'archiviata' AND c.scartatoIl IS NULL ORDER BY c.ordine DESC, k.id`).all(serie, lingua) as { id: number; sito: Sito; numero: string }[]) { const m = copie.get(k.sito) ?? new Map<string, number>(); copie.set(k.sito, m); if (!m.has(k.numero)) m.set(k.numero, k.id) }
     const lette = new Map<number, Misure | null>(), locale = (sito: Sito, numero: string) => { if (ponte?.sito === sito && ponte.numero === numero) return ponte.m; const id = copie.get(sito)?.get(numero); if (id === undefined) return null; if (!lette.has(id)) lette.set(id, misureDi(db, id)); return lette.get(id)! }
     const fatte = new Map<Sito, Voce>(prima.filter((v) => !v.m.daArchivio).map((v) => [v.sito, v])), restano = new Set([...copie.keys()].filter((s) => !fatte.has(s)))
     if (!restano.size && prima.every((v) => !v.m.daArchivio)) return false
@@ -122,7 +122,7 @@ export function creaQualita({ db, rete, sorgenti, ora, inPausa, bloccata }: { db
     let cambiata = false
     for (const v of esiti(serie).filter((e) => e.lingua === lingua && e.approssimata)) {
       const k = (db.prepare(`SELECT k.sito, k.ref, c.numero FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito JOIN qualita q ON q.serie = c.serie AND q.sito = k.sito AND q.lingua = k.lingua AND q.incompleta = 0
-        WHERE c.serie = ?1 AND k.lingua = ?2 AND k.accesso = 'libero' AND k.sito <> ?3 AND EXISTS (SELECT 1 FROM copia x WHERE x.capitolo = c.id AND x.sito = ?3 AND x.lingua = ?2 AND x.stato = 'archiviata')
+        WHERE c.serie = ?1 AND k.lingua = ?2 AND k.accesso = 'libero' AND c.scartatoIl IS NULL AND k.sito <> ?3 AND EXISTS (SELECT 1 FROM copia x WHERE x.capitolo = c.id AND x.sito = ?3 AND x.lingua = ?2 AND x.stato = 'archiviata')
         ORDER BY c.ordine DESC, l.ordine, k.gruppo = coalesce(l.gruppo, '') DESC, k.id`).all(serie, lingua, v.sito) as { sito: Sito; ref: string; numero: string }[]).find((x) => sorgenti.has(x.sito) && !inPausa(x.sito))
       if (!k) continue
       try { cambiata = valuta(serie, lingua, { sito: k.sito, numero: k.numero, m: await misuraCopia(k.sito, k.ref) }) || cambiata } catch (e) { const x = erroreSorgente(e); if (x?.motivo === 'bloccata') bloccata(k.sito, x.message) } // resta la stima

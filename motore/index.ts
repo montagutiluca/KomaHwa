@@ -15,6 +15,7 @@ import { CHIAVE_FONTI } from './chiave-fonti.ts'
 import { creaCoda } from './coda.ts'
 import { creaConsegna } from './consegna.ts'
 import { creaDoppie } from './copie-doppie.ts'
+import { creaScarti } from './scarti.ts'
 import { creaCopertine } from './copertine.ts'
 import { apriDb } from './db.ts'
 import { creaFonti, type Pacchetto } from './fonti.ts'
@@ -59,7 +60,7 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; ch
   await consegna.svuota()
   const lettura = creaLettura({ db, ora }), importazione = creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, copie: join(dati, 'copie'), cambiata: () => api?.avvisa('serie') })
   api = creaApp({
-    db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), copertine, consegna, importazione,
+    db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), scarti: creaScarti({ db, archivio, coda, ora, manuale: fonti.manuale }), copertine, consegna, importazione,
     aggiorna, uscite, ora, versione: pacco.version, cartellaArchivio: cartella, nomi: o.ambiente.nomi ?? [], ...(o.ambiente.proxy && { proxy: o.ambiente.proxy }), ...(o.ambiente.nomeHttps && { nomeHttps: o.ambiente.nomeHttps }), ...(o.ambiente.password && { accesso: creaAccesso({ file: join(dati, 'accesso.json'), ora, codice: o.codice ?? ((c) => console.log(`Primo accesso. Codice per creare la password: ${c}`)) }) }), ...(o.web && { web: o.web }), ...(o.gettone && { gettone: o.gettone }),
   })
   await api.app.ready()

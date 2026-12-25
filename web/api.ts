@@ -7,7 +7,7 @@ import type { ModoScarica, Piattaforma, StatoLettura } from '../motore/libreria.
 import type { Copia } from './filtri.ts'
 
 export type Collegamento = { sito: Sito; nome: string; modo: 'auto' | 'mano' | 'tolta'; indirizzo: string | null; aggiornatoIl: number | null; pausa?: string }
-export type Capitolo = { id: number; numero: string; titolo: string | null; uscitoIl: number | null; lettoIl: number | null; copie: Copia[] }
+export type Capitolo = { id: number; numero: string; titolo: string | null; uscitoIl: number | null; lettoIl: number | null; /** escluso da chi legge, per esempio un avviso */ scartato: boolean; copie: Copia[] }
 export type Scheda = {
   id: number; titolo: string; titoliAlt: string[]; copertina: string | null; stato: StatoLettura; voto: number | null; note: string | null; etichette: string[]; lingue: Lingua[]; fonte: Sito | null; automatica: Automatica; scarica: ModoScarica; byte: number
   collegamenti: Collegamento[]; piattaforme: Piattaforma[]; qualita: Esito[]; capitoli: Capitolo[]; riprendi: Posizione | null
@@ -17,7 +17,7 @@ export type Conteggi = { totale: number; liberi: number; aPagamento: number; reg
 export type StatoDownload = {
   sospesa: boolean
   ferma: 'spazio' | 'archivio' | null; pause: { sito: Sito; motivo: string }[]; archivio: boolean; libero: number | null; usato: number
-  righe: { copia: number; serie: number; titolo: string; numero: string; sito: Sito; lingua: Lingua; stato: string; errore: string | null; prossimo: number; avanzamento?: { fatte: number; totale: number } }[]
+  righe: { copia: number; capitolo: number; /** un'altra copia è già nell'archivio */ salvato: boolean; serie: number; titolo: string; numero: string; sito: Sito; lingua: Lingua; stato: string; errore: string | null; prossimo: number; avanzamento?: { fatte: number; totale: number } }[]
 }
 export type StatoFonti = { versione: string; origine: 'app' | 'pacchetto'; precedente?: string; fonti: { id: Sito; nome: string; modo: 'auto' | 'mano'; inizio?: string; domini?: string[]; logo?: string; pausa?: string; segue?: true }[] }
 export type StatoAccesso = { attivo: boolean; impostata: boolean; dentro: boolean }

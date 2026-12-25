@@ -52,6 +52,8 @@ CREATE UNIQUE INDEX collegamento_sito ON collegamento (serie, sito)`,
 "ALTER TABLE serie ADD COLUMN automatica TEXT NOT NULL DEFAULT 'comoda' CHECK (automatica IN ('comoda','qualita')); UPDATE serie SET automatica = 'qualita'",
 // 5: avanzamento importato. I capitoli fino a quel numero, trovati anche molto dopo, nascono già letti.
 'ALTER TABLE serie ADD COLUMN lettoFino REAL; ALTER TABLE serie ADD COLUMN lettoFinoIl INTEGER',
+// 6: capitoli scartati, per esempio gli avvisi del gruppo: non si scaricano e non contano da nessuna parte
+'ALTER TABLE capitolo ADD COLUMN scartatoIl INTEGER',
 ]
 
 export function apriDb(file: string): DatabaseSync {

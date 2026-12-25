@@ -195,3 +195,15 @@ test('con il gettone ogni richiesta senza, o con uno sbagliato, è rifiutata', a
 test('due voci dello stesso sito non finiscono nella stessa serie', async (t) => {
   const x = await nuova(t), r = await x.chiedi('POST', '/api/serie', { sorgenti: [DUE[0], { sito: 'uno', ref: 'y' }], scarica: 'avvisa', lingue: ['en'] }); assert.equal(r.stato, 400); assert.match(r.j.errore, /una sola voce/); assert.deepEqual((await x.chiedi('GET', '/api/serie')).j, [])
 })
+test('scartare un capitolo: esce da download, lettore e novità, i file solo se richiesto', async (t) => {
+  const x = await nuova(t), id = await x.aggiungi({ scarica: 'tutto' }), d = await x.pronta(id, 2), uno = d.capitoli.at(-1).id, due = d.capitoli.at(-2).id, qui = join(x.archivio, 'Prova', '0001 [uno]'); assert.ok(existsSync(qui))
+  assert.equal((await x.chiedi('POST', '/api/capitoli/scarta', { capitoli: [uno] })).stato, 400, 'va detto che cosa fare dei file')
+  assert.equal((await x.chiedi('POST', '/api/capitoli/scarta', { capitoli: [due], file: 'tieni' })).j.tolte, 0); assert.deepEqual((await x.chiedi('GET', `/api/serie/${id}/lettore`)).j.capitoli.map((c: any) => c.numero), ['1', '3'])
+  assert.equal((await x.chiedi('POST', '/api/capitoli/scarta', { capitoli: [uno], file: 'cestina' })).j.tolte, 1); assert.ok(!existsSync(qui))
+  const e = (await x.chiedi('GET', `/api/serie/${id}`)).j; assert.deepEqual(e.capitoli.map((c: any) => c.scartato), [false, true, true]); assert.deepEqual((await x.chiedi('POST', '/api/capitoli/scarica', { capitoli: [uno] })).j, { aggiunti: 0, saltati: 1 })
+  assert.deepEqual((await x.chiedi('POST', '/api/capitoli/ripristina', { capitoli: [uno] })).j, { cambiati: [uno] }); assert.deepEqual((await x.chiedi('POST', '/api/capitoli/scarica', { capitoli: [uno] })).j, { aggiunti: 1, saltati: 0 })
+})
+test('i download dicono il capitolo e se ne esiste già una copia salvata', async (t) => {
+  const x = await nuova(t); await x.chiedi('PUT', '/api/coda', { sospesa: true }); const id = await x.aggiungi({ scarica: 'tutto' }), r = (await x.chiedi('GET', '/api/coda')).j.righe
+  assert.deepEqual(r.map((y: any) => [y.numero, y.salvato]), [['1', false], ['2', false]]); await x.chiedi('POST', '/api/capitoli/scarta', { capitoli: [r[0].capitolo], file: 'tieni' }); assert.deepEqual((await x.chiedi('GET', '/api/coda')).j.righe.map((y: any) => y.numero), ['2']); assert.ok(id)
+})

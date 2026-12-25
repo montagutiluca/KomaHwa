@@ -30,7 +30,7 @@ export function classifica(db: DatabaseSync, copie: number[]): Omit<CopiaDoppia,
 
 export function creaDoppie({ db, archivio, lettura, manuale }: { db: DatabaseSync; archivio: Pick<Archivio, 'cestina' | 'intero'>; lettura: Lettura; manuale(sito: Sito): boolean }): Doppie {
   const elenco = (serie: number): Doppione[] => {
-    const righe = db.prepare(`SELECT k.id, k.sito, k.gruppo, k.lingua, k.capitolo, c.numero FROM copia k JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ? AND k.stato = 'archiviata'
+    const righe = db.prepare(`SELECT k.id, k.sito, k.gruppo, k.lingua, k.capitolo, c.numero FROM copia k JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ? AND c.scartatoIl IS NULL AND k.stato = 'archiviata'
       AND EXISTS (SELECT 1 FROM copia x WHERE x.capitolo = k.capitolo AND x.lingua = k.lingua AND x.stato = 'archiviata' AND x.id <> k.id) ORDER BY c.ordine DESC, c.id DESC, k.id`).all(serie) as { id: number; sito: Sito; gruppo: string; lingua: Lingua; capitolo: number; numero: string }[]
     return [...Map.groupBy(righe, (r) => `${r.capitolo}/${r.lingua}`).values()].flatMap((g) => {
       const copie = classifica(db, g.map((x) => x.id)).map((k) => { const { sito, gruppo } = g.find((x) => x.id === k.id)!; return { ...k, sito, gruppo } }), { capitolo, numero, lingua } = g[0]!
