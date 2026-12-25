@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as attendi } from 'node:timers/promises'
 import { leggiKenmei } from '../motore/importa.ts'
@@ -43,14 +43,16 @@ async function nuova(t: TestContext) {
     base: { versione: '2026.1.1', contratto: 1, fonti: [fonte('uno'), fonte('due'), { ...fonte('tre'), modo: 'mano', cattura: () => ({ inizio: 'https://tre.test/', domini: ['tre.test'], leggi: () => ({ tipo: 'altro' }) }) }, { id: 'asura', nome: 'Asura', modo: 'mano', cattura: (x) => creaAsura(x.ora) }] } })
   k = await crea()
   const chiedi = async (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const x = await k!.app.inject({ method, url, headers: { host: '127.0.0.1:4778' }, ...(payload && { payload }) }); return { stato: x.statusCode, j: (String(x.headers['content-type']).includes('/json') ? x.json() : null) as any, x } }
-  const guarda = async (testo: string) => (await chiedi('POST', '/api/importa/anteprima', { testo })).j.righe as any[]
+  const guarda = async (testo: string) => JSON.parse(JSON.stringify(k!.importazione.anteprima(testo))) as any[]
   /** Come fa la schermata: rimanda le righe scelte. */
   const voce = ({ titolo, stato, voto, letto, lettoIl, note, etichette, indirizzo, sito }: any, x: object = {}) => JSON.parse(JSON.stringify({ titolo, stato, voto, letto, lettoIl, note, etichette, indirizzo, sito, ...x }))
   const finita = async () => { for (let i = 0; i < 400; i++) { if (!(await chiedi('GET', '/api/importa')).j.inCorso) return; await attendi(5) } assert.fail('non finisce') }
   const importa = async (testo: string, x: object = {}) => { const r = await chiedi('POST', '/api/importa', { voci: (await guarda(testo)).map((v) => voce(v, x)), scarica: 'nuovi' }); assert.equal(r.stato, 200, JSON.stringify(r.j)); await finita(); return r.j }
   const elenco = async () => (await chiedi('GET', '/api/serie')).j as any[], scheda = async (titolo: string) => { const s = (await elenco()).find((x) => x.titolo === titolo); assert.ok(s, titolo); return (await chiedi('GET', `/api/serie/${s.id}`)).j }
-  const cercaTutto = async (righe: object[]) => { assert.equal((await chiedi('POST', '/api/importa/cerca', { righe: righe.map((r: any) => ({ ...r, salta: [...r.salta, 'tre'] })) })).stato, 200); for (let i = 0; i < 400; i++) { const r = (await chiedi('GET', '/api/importa/cerca?da=0')).j; if (!r.inCorso) return r; await attendi(5) } assert.fail('non finisce') }
-  return { orologio, trova, cercaTutto, giu, lette, dati, chiedi, guarda, voce, importa, finita, elenco, scheda, riavvia: async () => { await k!.chiudi(); k = await crea() } }
+  const cercaTutto = async (righe: object[]) => { k!.importazione.cerca(righe.map((r: any) => ({ ...r, salta: [...r.salta, 'tre'] }))); for (let i = 0; i < 400; i++) { const r = (await chiedi('GET', '/api/importa/cerca?da=0')).j; if (!r.inCorso) return r; await attendi(5) } assert.fail('non finisce') }
+  const apri = async (testo: string, nome = 'mio.csv') => { const r = await chiedi('POST', '/api/importa/lavoro', { nome, testo }); assert.equal(r.stato, 200, JSON.stringify(r.j)); return r.j }, stato = async () => (await chiedi('GET', '/api/importa/cerca?da=0')).j, lavoro = async () => (await chiedi('GET', '/api/importa/lavoro')).j.lavoro
+  const ferma = async () => { for (let i = 0; i < 400; i++) { const r = await stato(); if (!r.inCorso) return r; await attendi(5) } assert.fail('non finisce') }
+  return { apri, stato, lavoro, ricercaFinita: ferma, orologio, trova, cercaTutto, cerca: (righe: any[]) => k!.importazione.cerca(righe), giu, lette, dati, chiedi, guarda, voce, importa, finita, elenco, scheda, riavvia: async () => { await k!.chiudi(); k = await crea() } }
 }
 const A = 'https://uno.test/a', ASURA = 'https://asurascans.com/comics/paper-tiger'
 
@@ -123,7 +125,6 @@ test('ricerca: un sito che non risponde si salta e lo si dice; una ricerca nuova
   const x = await nuova(t); x.giu.add('due'); x.trova.uno = () => [{ ref: 'a', titolo: 'Kite Mail' }]
   const r = await x.cercaTutto([1, 2, 3, 4, 5].map((riga) => ({ riga, titolo: 'Kite Mail', salta: [] }))); assert.deepEqual(r.errori.map((e: any) => e.sito), ['due']); assert.equal(r.trovate.length, 5); assert.equal(r.fatte, r.totale)
   assert.equal((await x.chiedi('DELETE', '/api/importa/cerca')).stato, 200); assert.deepEqual((await x.chiedi('GET', '/api/importa/cerca?da=0')).j.trovate, [])
-  assert.equal((await x.chiedi('POST', '/api/importa/cerca', { righe: [{ riga: 1, titolo: '', salta: [] }] })).stato, 400)
 })
 test('importare con più fonti: si collegano tutte, una per sito, e una già di un’altra serie si salta', async (t) => {
   const x = await nuova(t), D = 'https://due.test/k'
@@ -154,22 +155,45 @@ test('ricerca: una voce simile che ha un altro nome della serie diventa una prop
 })
 test('ricerca: si vede quali titoli sono finiti e quali in corso, pochi alla volta', async (t) => {
   const x = await nuova(t); let libera = () => {}; const attesa = new Promise<void>((ok) => { libera = ok }); x.trova.due = async (q) => { if (q === 'Serie 2') await attesa; return [] }
-  const righe = [...Array(12)].map((_, i) => ({ riga: i + 1, titolo: `Serie ${i + 1}`, salta: ['tre'] })), { giro } = (await x.chiedi('POST', '/api/importa/cerca', { righe })).j; await attendi(60)
-  const r = (await x.chiedi('GET', '/api/importa/cerca?da=0')).j; assert.equal(r.giro, giro); assert.equal(r.inCorso, true); assert.deepEqual(r.finite, [1]); assert.equal(r.fatte, 1); assert.deepEqual(r.attive.map((y: any) => y.riga), [2, 3, 4, 5, 6, 7]); assert.deepEqual(r.attive[0], { riga: 2, siti: ['due'], altriNomi: false })
+  const righe = [...Array(12)].map((_, i) => ({ riga: i + 1, titolo: `Serie ${i + 1}`, salta: ['tre'] })), _ = x.cerca(righe); await attendi(60)
+  const r = (await x.chiedi('GET', '/api/importa/cerca?da=0')).j; assert.equal(r.inCorso, true); assert.deepEqual(r.finite, [1]); assert.equal(r.fatte, 1); assert.deepEqual(r.attive.map((y: any) => y.riga), [2, 3, 4, 5, 6, 7]); assert.deepEqual(r.attive[0], { riga: 2, siti: ['due'], altriNomi: false })
   libera(); for (let i = 0; i < 200 && (await x.chiedi('GET', '/api/importa/cerca?da=0')).j.inCorso; i++) await attendi(5); const f = (await x.chiedi('GET', '/api/importa/cerca?da=0')).j; assert.equal(f.fatte, 12); assert.deepEqual(f.attive, [])
 })
 test('confermando una serie alla volta si salva una copia sola della libreria', async (t) => {
-  const x = await nuova(t); await x.importa(csv({ t: 'Kite Mail', u: A })); await x.cercaTutto([{ riga: 1, titolo: 'Paper Fox', salta: [] }])
+  const x = await nuova(t); await x.importa(csv({ t: 'Kite Mail', u: A })); await x.apri(csv({ t: 'Paper Fox' }))
   for (const n of ['Paper Fox', 'Old Bell', 'Dry Well']) await x.importa(csv({ t: n })); assert.equal((await x.elenco()).length, 4); assert.equal(readdirSync(join(x.dati, 'copie')).length, 1)
-  await x.cercaTutto([{ riga: 1, titolo: 'Altra', salta: [] }]); await x.importa(csv({ t: 'Altra' })); assert.equal(readdirSync(join(x.dati, 'copie')).length, 2)
+  await x.apri(csv({ t: 'Altra' })); await x.importa(csv({ t: 'Altra' })); assert.equal(readdirSync(join(x.dati, 'copie')).length, 2)
 })
 test('ricerca: un sito lento non trattiene i titoli, e i suoi risultati si aggiungono dopo', async (t) => {
   const x = await nuova(t); let n = 0, libera = () => {}; const attesa = new Promise<void>((ok) => { libera = ok }); x.trova.uno = (q) => [{ ref: 'a', titolo: q }]; x.trova.due = async (q) => { if (n++) await attesa; return [{ ref: 'k', titolo: q }] }
-  await x.chiedi('POST', '/api/importa/cerca', { righe: [1, 2, 3].map((riga) => ({ riga, titolo: `Serie ${riga}`, salta: ['tre'] })) }); const stato = async () => (await x.chiedi('GET', '/api/importa/cerca?da=0')).j
+  x.cerca([1, 2, 3].map((riga) => ({ riga, titolo: `Serie ${riga}`, salta: ['tre'] }))); const stato = async () => (await x.chiedi('GET', '/api/importa/cerca?da=0')).j
   await attendi(100); assert.deepEqual((await stato()).finite, [1]); await attendi(4100); let r = await stato(); assert.deepEqual(r.finite.toSorted(), [1, 2, 3]); assert.deepEqual(r.lenti, ['due']); assert.equal(r.inCorso, true); assert.equal(r.trovate.filter((y: any) => y.sito === 'due').length, 1)
   libera(); for (let i = 0; i < 200 && (r = await stato()).inCorso; i++) await attendi(5); assert.equal(r.inCorso, false); assert.equal(r.trovate.filter((y: any) => y.sito === 'due').length, 3)
 })
 test('ricerca: un sito finisce un titolo, altri nomi compresi, prima di passare ai successivi', async (t) => {
   const x = await nuova(t), chiesti: string[] = []; x.trova.uno = (q) => [{ ref: 'a', titolo: 'Vero ' + q, titoliAlt: [q, 'Terzo ' + q] }]; x.trova.due = async (q) => { chiesti.push(q); await attendi(5); return [] }
   await x.cercaTutto([1, 2, 3, 4].map((riga) => ({ riga, titolo: `S${riga}`, salta: [] }))); assert.equal(chiesti.length, 12); assert.ok(chiesti.indexOf('Terzo S1') < chiesti.indexOf('S3'), chiesti.join()); assert.ok(chiesti.indexOf('Terzo S2') < chiesti.indexOf('Vero S3'), chiesti.join())
+})
+
+// ---- Il lavoro resta nel motore: si può chiudere la pagina
+test('lavoro: file, scelte e serie confermate si ritrovano, anche dopo un riavvio', async (t) => {
+  const x = await nuova(t); x.trova.due = (q) => [{ ref: 'k', titolo: q }]; const l = await x.apri(csv({ t: 'Kite Mail', c: '3.0', u: A }, { t: 'Paper Fox', c: '2.0' }), 'elenco.csv'); assert.equal(l.lavoro.nome, 'elenco.csv'); assert.deepEqual(l.lavoro.righe.map((r: any) => [r.riga, r.titolo]), [[1, 'Kite Mail'], [2, 'Paper Fox']])
+  await x.ricercaFinita(); assert.equal((await x.chiedi('PATCH', '/api/importa/lavoro', { scarica: 'avvisa', scelte: [{ riga: 2, dati: { scelta: false, letto: '7' } }] })).stato, 200)
+  const [prima] = await x.guarda(csv({ t: 'Kite Mail', c: '3.0', u: A })); assert.equal((await x.chiedi('POST', '/api/importa', { voci: [x.voce(prima)], scarica: 'avvisa', righe: [1] })).stato, 200); await x.finita()
+  const guarda = async () => { const y = await x.lavoro(), s = await x.stato(); assert.equal(y.id, l.lavoro.id); assert.equal(y.scarica, 'avvisa'); assert.deepEqual(y.scelte, { 2: { scelta: false, letto: '7' } }); assert.deepEqual(s.importate, [1]); assert.equal(s.somma.nuove, 1); assert.equal(s.lavoro, y.id); assert.deepEqual(s.finite.toSorted(), [1, 2]); assert.equal(s.inCorso, false); assert.deepEqual(s.trovate.map((z: any) => [z.riga, z.sito]).toSorted(), [[1, 'due'], [2, 'due']]) }
+  await guarda(); await x.riavvia(); await guarda()
+  assert.equal((await x.chiedi('DELETE', '/api/importa/lavoro')).stato, 200); assert.equal(await x.lavoro(), null); await x.riavvia(); assert.equal(await x.lavoro(), null)
+})
+test('lavoro: riavviando a metà la ricerca riparte dai titoli che mancano; se era ferma resta ferma', async (t) => {
+  const x = await nuova(t); let chiesti: string[] = [], libera = () => {}, blocca = true; const attesa = new Promise<void>((ok) => { libera = ok }); x.trova.uno = async (q) => { chiesti.push(q); if (blocca && q === 'Serie 2') await attesa; return [{ ref: 'a', titolo: q }] }
+  const righe = Array.from({ length: 9 }, (_, i) => ({ t: `Serie ${i + 1}` })); await x.apri(csv(...righe)); for (let i = 0; i < 100 && (await x.stato()).fatte < 1; i++) await attendi(5); setTimeout(() => { blocca = false; libera() }, 20); await x.riavvia(); const s = await x.ricercaFinita()
+  assert.equal(s.fatte, 9); assert.equal(s.totale, 9); assert.equal(chiesti.filter((q) => q === 'Serie 1').length, 1); assert.equal(s.trovate.filter((y: any) => y.sito === 'uno').length, 9)
+  x.trova.uno = async (q) => { chiesti.push(q); await attendi(40); return [{ ref: 'a', titolo: q }] }
+  await x.apri(csv(...righe)); assert.equal((await x.chiedi('DELETE', '/api/importa/cerca')).stato, 200); await x.riavvia(); await attendi(30); const f = await x.stato(); assert.equal(f.inCorso, false); assert.ok(f.fatte < 9); chiesti = []
+  assert.equal((await x.chiedi('POST', '/api/importa/riprendi')).stato, 200); assert.equal((await x.ricercaFinita()).fatte, 9); assert.equal(chiesti.length, 9 - f.fatte)
+})
+test('lavoro: file sbagliato rifiutato senza perdere quello aperto; la libreria sa a che punto è', async (t) => {
+  const x = await nuova(t); assert.equal((await x.chiedi('GET', '/api/importa')).j.lavoro, undefined); await x.apri(csv({ t: 'Kite Mail' }, { t: 'Paper Fox' })); await x.ricercaFinita(); const id = (await x.lavoro()).id
+  assert.equal((await x.chiedi('POST', '/api/importa/lavoro', { nome: 'x', testo: 'ciao' })).stato, 400); assert.equal((await x.lavoro()).id, id); assert.deepEqual((await x.chiedi('GET', '/api/importa')).j.lavoro, { inCorso: false, fatte: 2, totale: 2, restano: 2 })
+  writeFileSync(join(x.dati, 'importazione.json'), 'rotto{'); assert.equal((await x.chiedi('PATCH', '/api/importa/lavoro', { scelte: [{ riga: 1 }] })).stato, 400)
 })

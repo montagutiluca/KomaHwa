@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { RigaLibreria, StatoLettura } from '../motore/libreria.ts'
 import { Aggiungi } from './Aggiungi.tsx'
+import { ImportazioneAperta } from './Importa.tsx'
 import { chiama, useDati, type StatoFonti } from './api.ts'
 import { A, Copertina, Errore, Ic, Marchio, Ossa, quando, useAvviso, useAzione, vai } from './base.tsx'
 import { filtra, inIndirizzo, ORDINI, SENZA_SORGENTE, STATI, votoScritto, VUOTO, type Filtro } from './filtri.ts'
@@ -35,10 +36,11 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
     const n = e.reduce((a, x) => a + x.nuovi, 0), male = e.filter((x) => x.errori.length).length; avviso(`${n ? `${n} nuovi capitoli.` : 'Nessun nuovo capitolo.'}${male ? ` ${male} serie non aggiornate del tutto.` : ''}`)
   })
 
-  if (dati?.length === 0) return <><div className="vuoto"><Marchio className="g" /><h1>La tua libreria è vuota</h1><p>Cerca un titolo oppure incolla l’indirizzo di una serie.</p><div className="fila" style={{ justifyContent: 'center' }}><button className="b pieno" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button><A className="b bordo" href="/importa">Importa da Kenmei</A></div></div>{aggiungi && <Aggiungi chiudi={() => setAggiungi(false)} />}</>
+  if (dati?.length === 0) return <><ImportazioneAperta /><div className="vuoto"><Marchio className="g" /><h1>La tua libreria è vuota</h1><p>Cerca un titolo oppure incolla l’indirizzo di una serie.</p><div className="fila" style={{ justifyContent: 'center' }}><button className="b pieno" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button><A className="b bordo" href="/importa">Importa da Kenmei</A></div></div>{aggiungi && <Aggiungi chiudi={() => setAggiungi(false)} />}</>
   const casella = (s: RigaLibreria) => <input type="checkbox" aria-label={`Seleziona ${s.titolo}`} checked={scelti.has(s.id)} onChange={(e) => tocca(s.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />
   return <>
     <div className="fila"><h1>{filtro.stato === 'tutte' ? 'Tutte le serie' : STATI[filtro.stato]}</h1>{dati && <span className="et">{righe.length} serie</span>}<button className="b pieno spinge" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button></div>
+    <ImportazioneAperta />
     <label className="campo cerca-lib"><Ic n="cerca" /><span className="sr">Cerca nella libreria</span><input data-cerca type="search" placeholder="Cerca nella libreria" value={filtro.testo} onChange={(e) => con({ testo: e.target.value })} /></label>
     <div className="filtri">
       <select aria-label="Stato" value={filtro.stato} onChange={(e) => con({ stato: e.target.value as Filtro['stato'] })}>{Object.entries(STATI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="tutte">Tutte</option></select>

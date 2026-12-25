@@ -163,6 +163,7 @@ html:has(.lettore) { overflow-y: scroll; background: #0E0F10 } .lettore { overfl
 .siti-mano img, .siti-mano .lettera { width: 32px; height: 32px; flex: none; border-radius: 6px; object-fit: contain } .siti-mano .lettera { display: grid; place-items: center; background: var(--accento-tenue); color: var(--accento) }
 @media (max-width: 420px) { .siti-mano > div { grid-template-columns: 1fr } }
 .accesso .marchio, .accesso form > svg { width: 72px; height: 72px; margin: auto } .accesso .nota { text-align: left } a.b { text-decoration: none; color: inherit }
+.aperta-i { background: var(--tenue); color: inherit; align-items: center; margin: 14px 0 } .aperta-i .segno { position: static; flex: none }
 .nota.ok { background: var(--ok-tenue); color: var(--ok) } #esito:empty { display: none }
 /* Telefoni pieghevoli e finestre strette: le quattro voci non ci stanno insieme al nome. */
 @media (min-width: 641px) and (max-width: 780px) { .testata > div { padding: 0 12px } .testata .marchio { font-size: 0; gap: 0 } .testata .voci .b { padding: 0 8px } }
