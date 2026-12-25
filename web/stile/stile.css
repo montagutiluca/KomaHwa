@@ -1,0 +1,171 @@
+@font-face { font-family: Inter; src: url(inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap }
+*, ::before, ::after { box-sizing: border-box }
+html { -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--fondo); color: var(--testo); font: 400 15px/1.5 Inter, "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums }
+h1, h2, h3, p, ul, dl, dd, fieldset { margin: 0; padding: 0; border: 0 } ul { list-style: none }
+h1 { font-size: 22px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; text-wrap: balance } h2 { font-size: 16px; font-weight: 620 }
+a { color: inherit; text-decoration: none } button, input, select { font: inherit; color: inherit } button { cursor: pointer }
+:focus-visible { outline: 2px solid var(--accento); outline-offset: 2px }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.sec { color: var(--testo-2); font-size: 13px } .spinge { margin-left: auto } .fila { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+
+/* Bottoni e campi */
+.b { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid transparent; border-radius: 8px; background: transparent; font-weight: 550; white-space: nowrap; transition: background .15s, border-color .15s, opacity .15s }
+.b:hover { background: var(--tenue) } .b:active { opacity: .75 }
+.b.pieno { background: var(--accento); color: var(--su-accento) } .b.pieno:hover { opacity: .9 }
+.b.mite { background: var(--accento-tenue); color: var(--accento) } .b.mite:hover { border-color: var(--accento) }
+.b.bordo { border-color: var(--controllo); background: var(--scheda) } .b.bordo:hover { background: var(--tenue) }
+.b.rosso { background: var(--errore-tenue); color: var(--errore) } .b.rosso:hover { border-color: var(--errore) }
+.b.solo { width: 40px; padding: 0; flex: none } .b[aria-pressed="true"], .b[aria-current="page"] { background: var(--accento-tenue); color: var(--accento) }
+.campo { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--controllo); border-radius: 8px; background: var(--scheda) }
+.campo:focus-within { outline: 2px solid var(--accento); outline-offset: 1px } .campo input { border: 0; background: none; outline: 0; width: 100%; min-width: 0 }
+.campo svg { color: var(--testo-2) } ::placeholder { color: var(--testo-2); opacity: 1 }
+select { min-height: 40px; padding: 0 10px; border: 1px solid var(--controllo); border-radius: 8px; background: var(--scheda) }
+input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; accent-color: var(--accento); margin: 0; flex: none } input[type="range"] { accent-color: var(--accento); width: 100%; height: 28px; margin: 0 }
+.et { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 550; background: var(--tenue); color: var(--testo-2); white-space: nowrap }
+.et.ok { background: var(--ok-tenue); color: var(--ok) } .et.avviso { background: var(--avviso-tenue); color: var(--avviso) } .et.errore { background: var(--errore-tenue); color: var(--errore) }
+
+/* Testata */
+.testata { position: sticky; top: 0; z-index: 10; background: var(--scheda); border-bottom: 1px solid var(--bordo) }
+.testata > div { max-width: 1240px; margin: auto; height: 64px; padding: 0 24px; display: flex; align-items: center; gap: 24px }
+.marchio { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 18px; letter-spacing: -.02em } .marchio svg { width: 34px; height: 34px }
+.voci { display: flex; gap: 4px } .voci .b { position: relative } .conta { font-size: 11px; font-weight: 700; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accento); color: var(--su-accento); line-height: 18px; text-align: center }
+.testata .campo { width: 240px; margin-left: auto } kbd { font: 500 11px Inter, sans-serif; color: var(--testo-2); border: 1px solid var(--bordo); border-radius: 4px; padding: 1px 5px; white-space: nowrap }
+.sotto { display: none }
+main { max-width: 1240px; margin: auto; padding: 28px 24px 96px }
+
+/* Libreria */
+.cerca-lib { display: none; margin-top: 14px }
+.filtri { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 16px 0 }
+.gruppo { display: flex; border: 1px solid var(--controllo); border-radius: 8px; background: var(--scheda); overflow: hidden } .gruppo .b { border-radius: 0; min-height: 38px }
+.elenco { background: var(--scheda); border: 1px solid var(--bordo); border-radius: 12px }
+.testa-elenco { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 16px; border-bottom: 1px solid var(--bordo) }
+.riga { display: grid; grid-template-columns: 18px 52px minmax(0, 1fr) auto 190px 148px; gap: 16px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--bordo); transition: background .15s }
+.riga:last-child { border: 0 } .riga:hover { background: color-mix(in srgb, var(--tenue) 45%, transparent) } .riga.scelta { background: var(--accento-tenue) }
+.cop { display: block; aspect-ratio: 2/3; border-radius: 5px; overflow: hidden; background: var(--tenue) } .cop svg { display: block; width: 100%; height: 100% }
+.tit { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden } .tit:hover { text-decoration: underline; text-underline-offset: 3px }
+.voto { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; min-width: 34px } .voto svg { width: 14px; height: 14px; fill: var(--avviso); stroke: none }
+.cap b { font-weight: 650 } .riga .b { width: 100% }
+/* Le vignette ("koma"): una per capitolo da leggere, piena se è già nell'archivio. */
+.koma { display: flex; gap: 3px; align-items: center; height: 14px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--accento) }
+.koma i { width: 11px; height: 11px; border: 1.5px solid var(--accento); border-radius: 2px } .koma i.p { background: var(--accento) } .koma span { margin-left: 4px }
+.griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 24px 18px } .griglia .cop { border-radius: 8px; margin-bottom: 8px; position: relative }
+.barra-scelta { position: fixed; z-index: 12; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; background: var(--scheda); border: 1px solid var(--controllo); border-radius: 12px; box-shadow: var(--ombra) }
+
+/* Scheda serie */
+.serie { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 32px; align-items: start } .serie > .cop { border-radius: 10px }
+.dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 20px; margin: 20px 0; padding: 16px 0; border-block: 1px solid var(--bordo) } dt { font-size: 13px; color: var(--testo-2) } dd { font-weight: 550 }
+.cella { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; min-height: 56px; padding: 6px 16px; border-bottom: 1px solid var(--bordo) } .cella:last-child { border: 0 } .cella.letta .nome { color: var(--testo-2) } .nome { font-weight: 550 }
+.pannello { background: var(--scheda); border: 1px solid var(--bordo); border-radius: 12px; padding: 18px } .pannello + .pannello, .elenco + .pannello, .pannello + .elenco { margin-top: 16px }
+.barra { height: 6px; border-radius: 3px; background: var(--tenue); overflow: hidden } .barra i { display: block; height: 100%; background: var(--accento) }
+.nota { display: flex; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--avviso-tenue); color: var(--avviso); font-size: 14px } .nota.err { background: var(--errore-tenue); color: var(--errore) }
+.vuoto { text-align: center; padding: 72px 20px; max-width: 440px; margin: auto } .vuoto svg.g { width: 96px; margin-bottom: 20px } .vuoto p { color: var(--testo-2); margin: 8px 0 20px }
+.opz { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 320px); gap: 8px 24px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--bordo) } .opz:last-child { border: 0; padding-bottom: 0 } .opz > :last-child { justify-self: end; width: 100% } .opz .b, .opz input[type=checkbox] { width: auto; justify-self: end }
+.accesso { min-height: 100dvh; display: grid; place-items: center; padding: 24px } .accesso form { width: min(360px, 100%); display: grid; gap: 14px; text-align: center } .accesso label { text-align: left; font-weight: 550 } .accesso .campo { margin-top: 6px; min-height: 46px } .accesso .b { min-height: 46px }
+
+/* Menu delle sorgenti */
+.sorg { position: relative; width: min(380px, 100%); margin-top: 20px } .sorg-e { display: block; font-weight: 550; margin-bottom: 6px } .sorg > p { margin-top: 6px }
+.sorg > .campo { width: 100%; min-height: 44px; text-align: left; justify-content: space-between } #sorg-v { display: flex; align-items: center; gap: 8px; min-width: 0 } .sorg > .campo svg { transition: transform .15s } .sorg > .campo[aria-expanded="true"] svg { transform: rotate(180deg) }
+.punto { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--ok) } .punto.mano, .punto.pausa { background: var(--avviso) } .punto.vuota { background: none; border: 1.5px solid var(--controllo) }
+.tendina { position: absolute; z-index: 8; top: 76px; left: 0; right: 0; padding: 6px; background: var(--scheda); border: 1px solid var(--controllo); border-radius: 10px; box-shadow: var(--ombra); scroll-margin: 80px } .tendina ul { outline: 0 }
+.tendina li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-radius: 6px; cursor: pointer } .tendina li.su-questa { background: var(--tenue); box-shadow: inset 0 0 0 1.5px var(--controllo) } .tendina li[aria-selected="true"] .nf { font-weight: 650 } .tendina li > svg { margin-left: auto; color: var(--accento) } .tendina li[aria-disabled] { cursor: default } .tendina li[aria-disabled] .nf { color: var(--testo-2) }
+.tendina > .b { width: 100%; min-height: 44px; justify-content: flex-start; margin-top: 6px; padding: 0 8px; border-radius: 6px; color: var(--accento) }
+
+/* Finestre */
+dialog { width: min(640px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 22px; border: 1px solid var(--bordo); border-radius: 14px; background: var(--scheda); color: var(--testo); box-shadow: var(--ombra) } dialog::backdrop { background: var(--velo) }
+.trovata { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 8px; margin-inline: -8px; border-radius: 8px; border-bottom: 1px solid var(--bordo) }
+.messaggio { position: fixed; z-index: 60; left: 50%; bottom: 92px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px); padding: 8px 8px 8px 16px; border-radius: 10px; background: var(--testo); color: var(--fondo); box-shadow: var(--ombra); font-size: 14px } .messaggio .b { color: inherit; text-decoration: underline; text-underline-offset: 3px } .messaggio .b:hover { background: transparent }
+
+@media (max-width: 1000px) {
+  .riga { grid-template-columns: 52px minmax(0, 1fr) 150px 44px; gap: 14px } .riga > input, .riga > .voto-c { display: none } .scegliendo .riga > input { display: block } .scegliendo .riga { grid-template-columns: 22px 52px minmax(0, 1fr) 150px 44px }
+  .riga .b { width: 44px; min-height: 44px; padding: 0 } .riga .b span { display: none } .testata .campo { display: none } .testata .azioni { margin-left: auto } .cerca-lib { display: flex } kbd { display: none } .testata > div { gap: 10px }
+}
+@media (max-width: 640px) {
+  body { font-size: 16px } main { padding: 18px 16px 150px } .b, select, .campo { min-height: 44px } .b.solo { width: 44px } .gruppo .b { min-height: 44px } .trovata { gap: 10px } .trovata .b { padding: 0 10px }
+  .testata > div { height: 56px; padding: 0 16px } .testata .voci, .testata .campo { display: none } .testata .azioni { margin-left: auto }
+  .sotto { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--scheda); border-top: 1px solid var(--bordo); padding-bottom: env(safe-area-inset-bottom) } .sotto a { position: relative; display: grid; justify-items: center; gap: 2px; padding: 8px 2px; font-size: 12px; font-weight: 550; color: var(--testo-2) } .sotto a[aria-current] { color: var(--accento) } .sotto .conta { position: absolute; top: 4px; left: calc(50% + 6px) }
+  main > .fila > h1 + .et { display: none }
+  .filtri { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 3px 16px; scrollbar-width: none } .filtri > * { flex: none }
+  .riga, .scegliendo .riga { grid-template-columns: 56px minmax(0, 1fr) 44px; padding: 12px; gap: 12px } .scegliendo .riga { grid-template-columns: 22px 56px minmax(0, 1fr) } .scegliendo .riga > .b { display: none } .riga > .cap { grid-column: 2; grid-row: 2 } .scegliendo .riga > .cap { grid-column: 3 } .riga > .cop { grid-row: 1 / 3 } .scegliendo .riga > .cop { grid-row: 1 / 3; grid-column: 2 } .scegliendo .riga > input { grid-row: 1 / 3 } .riga > .b { grid-column: 3; grid-row: 1 / 3 }
+  .griglia { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px } .serie { grid-template-columns: 104px minmax(0, 1fr); gap: 16px } .serie > div { display: contents } .serie .resto { grid-column: 1 / -1 } .sorg { width: 100%; margin: 0 0 18px } .dati { grid-template-columns: 1fr 1fr; margin: 4px 0 16px } .cella { gap: 10px; padding: 6px 12px } .serie .testa-elenco .sec { display: none }
+  .opz { grid-template-columns: 1fr } .opz > :last-child { justify-self: start } .barra-scelta { left: 8px; right: 8px; bottom: 80px; transform: none; justify-content: space-between } .barra-scelta .b span { display: none } .barra-scelta .b { width: 44px; padding: 0 }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important } }
+
+/* ---- Aggiunte ---- */
+@media (max-width: 640px) { .messaggio { bottom: 86px } }
+.b:disabled { opacity: .55; cursor: default } .b[aria-busy="true"] { cursor: progress }
+.salta { position: fixed; z-index: 100; left: 12px; top: -60px } .salta:focus { top: 12px; background: var(--scheda) }
+.riga, .cella { content-visibility: auto; contain-intrinsic-size: auto 98px } .cella { contain-intrinsic-size: auto 57px }
+.griglia li { content-visibility: auto; contain-intrinsic-size: auto 320px }
+.cop img { display: block; width: 100%; height: 100%; object-fit: cover }
+.ossa { height: 74px; border-bottom: 1px solid var(--bordo); background: linear-gradient(90deg, transparent, var(--tenue), transparent) 0 0 / 200% 100%; animation: ossa 1.4s linear infinite } @keyframes ossa { from { background-position: 200% 0 } to { background-position: 0 0 } }
+.serie-azioni { margin-top: 14px } .campi { display: flex; flex-wrap: wrap; gap: 0 20px } .campi .sorg { flex: 0 1 380px } .campi .lingua { flex: 0 1 250px } .lingua select { width: 100%; min-height: 44px } .lingua .fisso { min-height: 44px; display: flex; align-items: center; font-weight: 550 }
+.tendina li > .et + svg, .tendina li > svg { margin-left: auto } .tendina .q { margin-left: auto; font-size: 13px; color: var(--testo-2) } .tendina li > .q + svg { margin-left: 8px } .tendina hr { border: 0; border-top: 1px solid var(--bordo); margin: 6px 4px }
+.dati select { min-height: 40px; width: 100%; max-width: 220px; margin-top: 2px }
+.confronto { margin: 0 0 20px; background: var(--scheda); border: 1px solid var(--bordo); border-radius: 12px } .confronto > summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; cursor: pointer; font-weight: 600; list-style: none; border-radius: 12px } .confronto > summary::-webkit-details-marker { display: none } .confronto > summary svg { transition: transform .15s; margin-left: auto } .confronto[open] > summary svg { transform: rotate(180deg) } .confronto > div { padding: 0 16px 16px }
+.confronto table { width: 100%; border-collapse: collapse } .confronto th { text-align: left; font-size: 13px; font-weight: 500; color: var(--testo-2); padding: 6px 10px 6px 0; white-space: nowrap } .confronto td { padding: 10px 10px 10px 0; border-top: 1px solid var(--bordo); vertical-align: top } .confronto .n { text-align: right; padding-right: 22px } .confronto td b { font-weight: 600 }
+.segmenti { display: inline-flex; border: 1px solid var(--controllo); border-radius: 8px; overflow: hidden } .segmenti .b { border-radius: 0; min-height: 38px } .segmenti .b + .b { border-left: 1px solid var(--bordo) } .segmenti .b:focus-visible { outline-offset: -2px }
+.filtri-cap { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--bordo) } .cella .azione-testo { padding: 0 10px }
+.scelte { display: grid; gap: 8px; margin: 8px 0 18px; border: 0; padding: 0 } .scelte legend, .etichetta { font-weight: 550; margin-bottom: 8px; padding: 0 } .scelte label { display: flex; gap: 12px; align-items: center; min-height: 52px; padding: 8px 14px; border: 1px solid var(--controllo); border-radius: 10px; cursor: pointer } .scelte label:has(:checked) { border-color: var(--accento); background: var(--accento-tenue) } .scelte label:has(:focus-visible) { outline: 2px solid var(--accento); outline-offset: 2px } .scelte label:has(:disabled) { opacity: .6; cursor: default }
+.trovata p { margin-top: 2px } .risultati { min-height: 220px } .piede { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin: 18px -22px -22px; padding: 12px 22px; position: sticky; bottom: -22px; z-index: 2; background: var(--scheda); border-top: 1px solid var(--bordo) } .conferma { width: min(480px, calc(100vw - 24px)) } .conferma p { margin-top: 8px }
+.etichette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center } .etichette .et button { border: 0; background: none; padding: 0; width: 24px; height: 24px; display: grid; place-items: center; color: inherit } .etichette .et svg { width: 14px; height: 14px } .etichette input { min-height: 36px; width: 150px; padding: 0 10px; border: 1px solid var(--controllo); border-radius: 8px; background: var(--scheda) }
+@media (max-width: 1000px) { .testata .voci .b { padding: 0 10px } }
+@media (max-width: 640px) {
+  .campi .sorg, .campi .lingua { flex-basis: 100% } .campi .sorg { margin-bottom: 14px } .dati select, .segmenti .b, .etichette input { min-height: 44px } .etichette .et { min-height: 44px } .etichette .et button { width: 40px; height: 44px } .segmenti { width: 100% } .segmenti .b { flex: 1; padding: 0 8px } .filtri-cap { padding: 10px 12px } .filtri-cap select { width: 100% }
+  .confronto thead { position: absolute; clip-path: inset(50%) } .confronto tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--bordo) } .confronto td { border: 0; padding: 2px 0; text-align: left !important } .confronto td:first-child { grid-column: 1 / -1 } .confronto td::before { content: attr(data-t) " "; color: var(--testo-2); font-size: 13px }
+  .cella input[type=checkbox], .riga input[type=checkbox] { width: 24px; height: 24px } .cella { grid-template-columns: 24px minmax(0, 1fr) auto auto } dialog { padding: 18px 16px } .piede .b { flex: 1 } .piede { bottom: -18px; margin: 18px -16px -18px; padding: 12px 16px }
+}
+textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--controllo); border-radius: 8px; background: var(--scheda); color: inherit; font: inherit; resize: vertical } .elenco + .elenco { margin-top: 16px } a.nome:hover { text-decoration: underline; text-underline-offset: 3px }
+
+/* Ricerca con copertine e scelta multipla */
+.trovata.si { background: var(--accento-tenue) } .trovata > label { display: grid; grid-template-columns: 18px 56px minmax(0, 1fr); gap: 14px; align-items: center; cursor: pointer } .trovata > label:has(:disabled) { cursor: default } .trovata .testo { display: grid; gap: 4px } .trovata b { font-weight: 600 } .due { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden } .azioni-t { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end }
+.scelta-piu { position: sticky; bottom: -22px; z-index: 2; display: flex; align-items: center; gap: 12px; margin: 12px -22px -22px; padding: 12px 22px; background: var(--scheda); border-top: 1px solid var(--bordo) } .scelta-piu ul { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px } .scelta-piu li { max-width: 100%; min-height: 32px } .scelta-piu li span { overflow: hidden; text-overflow: ellipsis; max-width: 260px } .scelta-piu li button { border: 0; background: none; padding: 0; width: 28px; height: 32px; display: grid; place-items: center; color: inherit } .scelta-piu li svg { width: 14px; height: 14px } .scelte label > .cop { width: 44px; flex: none }
+/* Pagine dei capitoli e link alla fonte */
+.pagine { display: flex; align-items: center; gap: 6px; margin-left: auto } .pagine .sec { white-space: nowrap } .filtri-cap { align-items: center } .anelli { display: inline-grid; place-items: center; width: 30px; height: 28px; margin: -4px 0 -4px 4px; vertical-align: middle; border-radius: 6px; color: var(--testo-2) } .anelli:hover { background: var(--tenue); color: var(--accento) } .anelli svg { width: 16px; height: 16px }
+/* Confronto visivo */
+dialog.larga { width: min(1120px, calc(100vw - 24px)) } .fonti-v { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px } .fonte-v { display: grid; gap: 10px; align-content: start; padding: 12px; border: 2px solid var(--bordo); border-radius: 12px; cursor: pointer; min-width: 0 } .fonte-v:hover { border-color: var(--controllo) } .fonte-v:has(:checked) { border-color: var(--accento); box-shadow: 0 0 0 2px var(--accento); background: var(--accento-tenue) } .fonte-v:has(:focus-visible) { outline: 2px solid var(--accento); outline-offset: 5px }
+.vista { display: block; height: min(300px, 34dvh); overflow: auto; border-radius: 6px; background: var(--tenue) } .vista img { display: block; max-width: none } .attesa-v { text-align: center; padding: 24px 0 } .attesa-v .ossa { height: 220px; border-radius: 12px; margin-bottom: 18px }
+@media (max-width: 640px) { .trovata > label { grid-template-columns: 24px 48px minmax(0, 1fr); gap: 10px } .trovata input[type=checkbox] { width: 24px; height: 24px } .trovata { gap: 8px } .azioni-t { flex-direction: column } .scelta-piu { bottom: -18px; margin: 12px -16px -18px; padding: 12px 16px; flex-direction: column; align-items: stretch } .scelta-piu li { min-height: 44px } .scelta-piu li button { width: 40px; height: 44px } .pagine { width: 100%; justify-content: space-between } .pagine select { flex: 1; width: auto } .filtri-cap > .b { width: 100% } .anelli { width: 40px; height: 40px; margin-block: -10px } }
+dialog > .fila:first-child { flex-wrap: nowrap; align-items: flex-start } dialog > .fila:first-child h2 { padding-top: 6px }
+
+/* Lettore: sempre scuro. Il punto lo tiene il lettore, non il browser. */
+html:has(.lettore) { overflow-y: scroll; background: #0E0F10 } .lettore { overflow-anchor: none; background: #0E0F10; color: var(--testo); min-height: 100dvh } .lettore main { padding: 0; max-width: none; outline: 0 }
+.striscia { margin: auto; position: relative; cursor: default; -webkit-tap-highlight-color: transparent } .striscia section { position: relative } .capo-cap { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 14px; font-size: 14px; font-weight: 600; color: var(--testo-2) } .pagine-l { position: relative } .foglio { position: absolute; left: 0; right: 0; overflow: hidden; background: #17181A } .foglio img { position: absolute; left: 0; width: 100%; display: block; max-width: none; user-select: none } .rotta { height: 100%; max-height: 60dvh; display: grid; place-content: center; justify-items: center; gap: 12px }
+.fine { max-width: 800px; min-height: 60dvh; margin: auto; padding: 56px 20px 140px; text-align: center } .fine .sec { margin: 8px 0 18px }
+.su, .giu { position: fixed; z-index: 20; left: 0; right: 0; background: var(--scheda); transition: transform .22s ease, visibility .22s } .su { top: 0; border-bottom: 1px solid var(--bordo); padding-top: env(safe-area-inset-top) } .giu { bottom: 0; border-top: 1px solid var(--bordo); padding-bottom: env(safe-area-inset-bottom) }
+.su > div, .giu > div { max-width: 1100px; margin: auto; padding: 8px 12px; display: flex; align-items: center; gap: 6px } .nascosti .su { transform: translateY(-100%); visibility: hidden } .nascosti .giu { transform: translateY(100%); visibility: hidden } .su .nome { min-width: 0 } .su h1, .su p { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .su p { font-size: 13px } .perc { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums }
+.avanza { position: fixed; z-index: 21; background: var(--accento); pointer-events: none } .avanza.basso { left: 0; bottom: 0; width: 100%; height: 3px; transform-origin: left; transform: scaleX(var(--fatto, 0)) } .avanza.fianco { right: 0; top: 0; width: 4px; height: 100%; transform-origin: top; transform: scaleY(var(--fatto, 0)) } .buio { position: fixed; inset: 0; z-index: 10; background: #000; pointer-events: none }
+.lato { position: fixed; z-index: 30; top: 0; bottom: 0; right: 0; width: min(360px, 92vw); padding: 0 18px 24px; background: var(--scheda); border-left: 1px solid var(--bordo); overflow: auto; overscroll-behavior: contain; box-shadow: var(--ombra) } .testa-lato { position: sticky; top: 0; z-index: 1; margin: 0 -18px; padding: 12px 18px; background: var(--scheda) } .lato > label, .lato legend { display: block; font-weight: 550; margin-top: 16px } .lato input[type=range] { display: block; width: 100%; height: 44px; accent-color: var(--accento) } .lato fieldset { border: 0; padding: 0; margin: 0 } .lato .segmenti { width: 100%; margin-top: 8px } .lato .segmenti .b { flex: 1; padding: 0 8px; min-height: 44px } .lato .spunta { display: flex; min-height: 44px } .capo { margin: 24px 0 4px }
+.capitoli-l li { display: flex; align-items: center; gap: 4px } .riga-c { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left } .riga-c b { font-weight: 550 } .riga-c:hover:enabled, .riga-c[aria-current] { background: var(--tenue) } .riga-c:disabled b { color: var(--testo-2) } .tasti { margin-top: 8px } .tasti li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px } .tasti .b { min-width: 96px }
+.campo-auto { position: fixed; z-index: 22; inset: calc(68px + env(safe-area-inset-top)) 12px calc(72px + env(safe-area-inset-bottom)); pointer-events: none } .auto { position: absolute; display: flex; align-items: center; padding: 4px; border: 1px solid var(--bordo); border-radius: 12px; background: var(--scheda); box-shadow: var(--ombra); pointer-events: auto } .presa { cursor: grab; touch-action: none; color: var(--testo-2) } .presa:active { cursor: grabbing } .velocita { min-width: 28px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums }
+@media (max-width: 640px) { .giu .larga, .su .larga { display: none } .giu .b, .su .b { width: 44px; padding: 0 } }
+@media (pointer: coarse) { .auto .b { width: 44px; min-height: 44px } }
+@media (hover: none) and (pointer: coarse) { .tastiera { display: none } }
+/* Ritaglio */
+.taglia { position: absolute; inset: 0; z-index: 15; cursor: crosshair; user-select: none; -webkit-user-select: none } .fascia { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, rgb(150 72 74 / .5) 0 10px, rgb(150 72 74 / .32) 10px 20px); cursor: grab }
+.fascia { border: solid #DFA3A3; border-width: 2px 0 } .man { position: absolute; left: calc(50% - 90px); width: 180px; height: 44px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; outline: 0 } .man span { position: relative; width: 64px; height: 24px; border-radius: 12px; background: #DFA3A3; color: #161719; display: grid; place-items: center } .man.a { bottom: 100%; } .man.z { top: 100%; } .man:focus-visible span { outline: 3px solid #FFF; outline-offset: 2px }
+.misura { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 3px 10px; border-radius: 6px; background: #161719; color: #E8E8E6; font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none }
+.pan-taglio > div { flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px } .modo { display: flex; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0 } .modo label { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 6px 14px; border: 1px solid var(--controllo); border-radius: 10px; cursor: pointer; font-weight: 550 } .modo label:has(:checked) { border-color: var(--accento); background: var(--accento-tenue) } .modo label:has(:focus-visible) { outline: 2px solid var(--accento); outline-offset: 2px } .tutta { text-align: left } .modo small, .tutta small { display: block; font-weight: 400; color: var(--testo-2); font-size: 12.5px; line-height: 1.35 }
+@media (max-width: 640px) { .pan-taglio .b { width: auto; padding: 0 14px; flex: 1 } .pan-taglio .tutta { flex-basis: 100% } .modo { width: 100% } .modo label { flex: 1; padding: 6px 10px } }
+/* Novità */
+.elenco .riga.nuova { grid-template-columns: 44px minmax(0, 1fr) auto; content-visibility: visible } .elenco .riga.nuova > .cop, .elenco .riga.nuova > .b { grid-row: auto } .elenco .riga.nuova > .b { grid-column: 3 }
+
+/* Barra sopra i siti da salvare a mano: alta 64, come lo spazio che le lascia l'app */
+.barra-sito { height: 64px; padding: 0 16px 0 8px; display: flex; align-items: center; gap: 4px; background: var(--scheda); border-bottom: 1px solid var(--bordo); overflow: hidden } .barra-sito .testo { min-width: 0; flex: 1; padding: 0 12px }
+.barra-sito .testo > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .barra-sito b { display: block; line-height: 1.35; font-weight: 600 } .barra-sito .barra { height: 4px; margin-top: 4px } .barra-sito .male { color: var(--errore) }
+
+/* Siti da aprire a mano: pulsanti tutti uguali, con l'icona del sito */
+.siti-mano { padding: 16px 0 4px } .siti-mano h3 { font-size: 15px; font-weight: 600; margin: 0 } .siti-mano > p { margin: 2px 0 12px }
+.siti-mano > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px } .siti-mano .b { min-height: 56px; padding: 0 14px 0 12px; gap: 12px; justify-content: flex-start }
+.siti-mano .b > span:not(.lettera) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left } .siti-mano .b .i { color: var(--testo-2) }
+.siti-mano img, .siti-mano .lettera { width: 32px; height: 32px; flex: none; border-radius: 6px; object-fit: contain } .siti-mano .lettera { display: grid; place-items: center; background: var(--accento-tenue); color: var(--accento) }
+@media (max-width: 420px) { .siti-mano > div { grid-template-columns: 1fr } }
+.accesso .marchio, .accesso form > svg { width: 72px; height: 72px; margin: auto } .accesso .nota { text-align: left } a.b { text-decoration: none; color: inherit }
+.nota.ok { background: var(--ok-tenue); color: var(--ok) } #esito:empty { display: none }
+/* Telefoni pieghevoli e finestre strette: le quattro voci non ci stanno insieme al nome. */
+@media (min-width: 641px) and (max-width: 780px) { .testata > div { padding: 0 12px } .testata .marchio { font-size: 0; gap: 0 } .testata .voci .b { padding: 0 8px } }
+.doppi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 16px; background: var(--avviso-tenue); border-bottom: 1px solid var(--bordo) } .doppi p { display: flex; align-items: center; gap: 10px; color: var(--avviso) }
+.tendina .auto-v { display: grid; gap: 1px; min-width: 0; padding: 7px 0 } .tendina .auto-v .sec { line-height: 1.4 } .tendina li .punto { align-self: flex-start; margin-top: 15px } .tendina .q, .tendina .et { white-space: nowrap; flex: none } .tendina .et { margin-left: auto } .tendina .et + .q { margin-left: 0 } .tendina li.separa { margin-top: 13px; position: relative } .tendina li.separa::before { content: ''; position: absolute; top: -7px; left: 4px; right: 4px; border-top: 1px solid var(--bordo) }
+.nome-s { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0 } .sorg > .campo { padding-block: 5px } .tendina { top: auto; margin-top: 4px }

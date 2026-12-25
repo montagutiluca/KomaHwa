@@ -1,0 +1,9 @@
+node_modules/
+.env
+dati/
+.superpowers/
+*.log
+dist/
+.chiavi/
+*.pem
+nas/compose.mio.yml

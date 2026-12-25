@@ -1,0 +1,40 @@
+{
+ "result": "ok",
+ "response": "collection",
+ "data": [
+  {
+   "id": "14d9c24f-149d-454e-8278-9edc2f3c7989",
+   "type": "chapter",
+   "attributes": {
+    "volume": null,
+    "chapter": "1",
+    "title": null,
+    "translatedLanguage": "en",
+    "externalUrl": null,
+    "isUnavailable": false,
+    "publishAt": "2026-09-13T20:27:44+00:00",
+    "readableAt": "2026-09-13T20:27:44+00:00",
+    "createdAt": "2026-09-11T07:35:00+00:00",
+    "updatedAt": "2026-10-07T07:53:35+00:00",
+    "version": 4,
+    "pages": 63
+   },
+   "relationships": [
+    {
+     "id": "e822de1c-ec61-467a-bf52-94397c7827df",
+     "type": "scanlation_group",
+     "attributes": {
+      "name": "Gruppo_Demo"
+     }
+    },
+    {
+     "id": "7e87d84a-2b1d-4345-914c-3d9fc3e3dabe",
+     "type": "manga"
+    }
+   ]
+  }
+ ],
+ "limit": 20,
+ "offset": 0,
+ "total": 1
+}

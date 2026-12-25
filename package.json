@@ -1,0 +1,35 @@
+{
+  "name": "komahwa",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "tsc --noEmit && tsc --noEmit -p web && tsc --noEmit -p windows && tsc --noEmit -p estensione",
+    "build": "vite build",
+    "start": "node motore/server.ts",
+    "app": "node strumenti/app.ts",
+    "estensione": "node strumenti/estensione.ts",
+    "nas": "node nas/pubblica.mjs",
+    "installatore": "node strumenti/app.ts --installatore"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10"
+  }
+}

@@ -1,0 +1,74 @@
+{
+ "result": "ok",
+ "response": "collection",
+ "data": [
+  {
+   "id": "7e87d84a-2b1d-4345-914c-3d9fc3e3dabe",
+   "type": "manga",
+   "attributes": {
+    "title": {
+     "ko-ro": "Badaui Deungdae"
+    },
+    "altTitles": [
+     {
+      "ko": "바다의 등대"
+     },
+     {
+      "en": "The Endless Lantern"
+     },
+     {
+      "en": "Endless Lantern"
+     },
+     {
+      "en": "Endless Lamp"
+     },
+     {
+      "pt-br": "Lanterna sem fim"
+     },
+     {
+      "es-la": "La linterna infinita"
+     },
+     {
+      "ru": "Бесконечный фонарь"
+     },
+     {
+      "id": "Lentera tanpa Akhir"
+     },
+     {
+      "th": "โคมไฟไม่รู้จบ"
+     },
+     {
+      "ja": "終わらない灯り"
+     },
+     {
+      "zh": "无尽的灯笼"
+     },
+     {
+      "zh-hk": "無盡的燈籠"
+     },
+     {
+      "vi": "Ngọn đèn bất tận"
+     }
+    ]
+   },
+   "relationships": [
+    {
+     "id": "9b9f8674-d828-488c-af54-1ddc66a1191a",
+     "type": "cover_art",
+     "attributes": {
+      "description": "",
+      "volume": "3",
+      "fileName": "6f143d89-668c-4e13-b2eb-cfad5bcc5275.jpg",
+      "locale": "ko",
+      "createdAt": "2026-03-19T08:56:36+00:00",
+      "updatedAt": "2026-03-19T08:56:36+00:00",
+      "version": 1
+     }
+    }
+   ]
+  }
+ ],
+ "limit": 3,
+ "offset": 0,
+ "total": 2
+}

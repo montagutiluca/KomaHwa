@@ -1,0 +1,46 @@
+# KomaHwa per Container Station (QNAP). Si incolla in Applicazioni > Crea.
+# I file arrivano dal PC con: npm run nas. Lo stesso comando scrive nas/compose.mio.yml, già con l'indirizzo del tuo NAS.
+# La prima volta il registro del contenitore mostra il codice per creare la password.
+name: komahwa
+services:
+  app:
+    image: node:26-slim
+    container_name: komahwa
+    working_dir: /app
+    command: ["node", "motore/server.ts"]
+    init: true
+    restart: unless-stopped
+    ports:
+      - "4778:4778"
+    environment:
+      TZ: Europe/Rome
+      KH_HOST: 0.0.0.0
+      # Gli indirizzi con cui si apre, separati da virgole.
+      KH_NOMI: 192.168.1.10
+      # Accesso da fuori: npm run nas attiva le righe commentate con "fuori" se in .env c'è KH_HOST_HTTPS.
+      #fuori KH_HOST_HTTPS: esempio.ddns.net
+      #fuori KH_PROXY: 172.29.77.2
+      KH_DATI: /dati
+      KH_ARCHIVIO: /archivio
+      # Password dimenticata: togli il cancelletto, riavvia, poi rimettilo.
+      # KH_AZZERA_PASSWORD: "si"
+    volumes:
+      - /share/Container/komahwa/app:/app:ro
+      - /share/Container/komahwa/dati:/dati
+      - /share/Container/komahwa/archivio:/archivio
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    # Le cartelle condivise del QNAP hanno proprietari diversi: senza, il contenitore non può scriverci.
+    cap_add: [DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    #fuori networks:
+    #fuori   proxy:
+    #fuori     ipv4_address: 172.29.77.4
+#fuori # La rete del contenitore che fa https: deve esistere già.
+#fuori networks:
+#fuori   proxy:
+#fuori     external: true
+#fuori     name: anime-list-manager_rete

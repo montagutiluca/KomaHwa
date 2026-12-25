@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><title>KomaHwa</title>
+<meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'">
+<link rel="stylesheet" href="stile/colori.css"><link rel="stylesheet" href="stile/stile.css"><link rel="stylesheet" href="primo-avvio.css">
+<script src="primo-avvio.js" defer></script>
+</head>
+<body>
+<main class="primo">
+  <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="var(--logo-fondo)"/><path fill="var(--logo-segno)" d="M88 84h336v40H276v42h-40v-42H88zM160 182h88v88h-88zM264 182h88v88h-88zM160 286h88v88h-88zM264 286h88v88h-88zM88 182h40v220h256V182h40v260H88z"/></svg>
+  <h1>Dove vuoi tenere i capitoli?</h1>
+  <p class="sec">Ogni capitolo è una cartella di immagini che resta tua, anche se un sito chiude o disinstalli KomaHwa. Serve spazio: una serie lunga può occupare diversi GB.</p>
+  <div class="scelta"><div><b>Cartella dell’archivio</b><div id="cartella"></div></div><button class="b bordo" id="scegli">Cambia</button></div>
+  <div id="nota" class="nota" hidden></div>
+  <div id="errore" class="nota err" role="alert" hidden></div>
+  <button class="b pieno" id="inizia" disabled>Inizia</button>
+</main>
+</body>
+</html>

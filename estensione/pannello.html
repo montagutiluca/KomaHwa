@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Coda di KomaHwa</title>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="stile/colori.css"><link rel="stylesheet" href="stile/stile.css"><link rel="stylesheet" href="pannello.css">
+<script src="pannello.js" type="module"></script>
+</head>
+<body>
+<header><div><h1>Capitoli da salvare</h1><p class="sec" id="riassunto" role="status" tabindex="-1"></p></div><button class="b bordo" id="pulisci" hidden>Togli i finiti</button></header>
+<main>
+  <section aria-labelledby="t-vive" hidden><h2 id="t-vive">Adesso</h2><ul id="vive"></ul></section>
+  <section aria-labelledby="t-finite" hidden><h2 id="t-finite">Finiti</h2><ul id="finite"></ul></section>
+  <div class="vuoto" id="vuoto" hidden><h2>Nessun capitolo in lista</h2><p>Apri un capitolo su uno dei siti a mano e premi l’icona di KomaHwa. Qui vedi l’avanzamento, anche se chiudi la scheda.</p></div>
+</main>
+<footer class="sec">Tieni aperto il browser finché ci sono capitoli da salvare.</footer>
+</body>
+</html>

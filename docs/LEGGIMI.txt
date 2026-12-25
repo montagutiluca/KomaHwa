@@ -1,0 +1,88 @@
+KOMAHWA 1.1
+Segue, legge e archivia manga e manhwa sul tuo PC.
+Serve Windows 10 o 11 a 64 bit.
+
+Le istruzioni complete, con le immagini, sono in
+"KomaHwa, guida all'uso.pdf".
+
+
+SE HAI GIÀ LA 1.0
+
+Apri KomaHwa-1.1.0-installa.exe sopra la versione che hai: se
+KomaHwa è aperto si chiude da solo. Libreria, voti, punto di lettura
+e capitoli restano.
+
+Cosa cambia:
+- La sorgente si può scegliere da sola in due modi: "Migliore quality
+  of life" (automatica e con più capitoli, poi la qualità) oppure
+  "Migliore qualità". La prima vale per le serie nuove; quelle che hai
+  già restano sulla seconda. Si cambia dal menu Sorgente.
+- Anche i capitoli salvati a mano hanno un punteggio di qualità.
+- Se hai lo stesso capitolo da due siti, puoi tenere solo il migliore.
+  Gli altri vanno nel Cestino.
+- Il menu dice quanti capitoli ha ogni sito.
+- Corretti i vecchi capitoli di Asura, alcuni di ManhuaPlus e la
+  copertina sbagliata dopo aver eliminato una serie.
+
+
+INSTALLARE
+
+1. Apri KomaHwa-1.1.0-installa.exe.
+2. Windows può mostrare "PC protetto da Windows", perché il programma
+   non ha una firma a pagamento. Se il file ti è arrivato direttamente
+   da chi conosci, premi "Ulteriori informazioni" e poi "Esegui comunque".
+   Se arriva da altri, non aprirlo.
+3. Al primo avvio scegli la cartella dove tenere i capitoli.
+   Meglio un disco con molto spazio e non sincronizzato (OneDrive,
+   Dropbox): una serie lunga può occupare diversi GB.
+
+
+AGGIUNGERE UNA SERIE
+
+Premi "Aggiungi manga" e scrivi il titolo, meglio in inglese.
+Se la stessa serie compare su più siti, spuntale tutte: se a uno manca
+un capitolo, KomaHwa lo cerca negli altri.
+Poi scegli la lingua e se scaricare tutto o solo i capitoli nuovi.
+
+
+ASURA, HIVE TOONS, KS SCANS E STONESCAPE
+
+Questi siti si salvano a mano, un capitolo alla volta.
+1. In "Aggiungi manga" premi il pulsante del sito.
+2. Trova la serie e premi "Aggiungi alla libreria" nella barra in alto.
+3. Apri un capitolo e premi "Salva capitolo".
+Su StoneScape il pulsante è "Scorri e salva": fa comparire tutte le
+pagine e poi salva.
+Su Hive Toons premi "Show All" nella pagina della serie per avere
+l'elenco completo.
+Se il sito chiede una verifica, superala tu e poi riprova.
+I capitoli a pagamento non si salvano.
+
+
+OGNI GIORNO
+
+- KomaHwa controlla le uscite ogni 3 ore, se è acceso.
+- Chiudendo la finestra resta attivo vicino all'orologio.
+  Per chiuderlo davvero: tasto destro sull'icona, poi "Esci".
+- Avvio con Windows e notifiche si cambiano in "Impostazioni".
+
+
+AGGIORNARE
+
+- Un file che finisce in .khfonti aggiorna solo i siti: aprilo con un
+  doppio clic, oppure da Impostazioni, Fonti, "Installa un aggiornamento".
+- Un nuovo file "installa.exe" si apre sopra la versione che hai già.
+  Libreria e capitoli restano.
+
+
+DISINSTALLARE
+
+Impostazioni di Windows, App, App installate, KomaHwa, Disinstalla.
+Ti chiede se eliminare anche la libreria. I capitoli nella cartella
+dell'archivio restano sempre.
+
+
+SE QUALCOSA NON VA
+
+Manda a chi ti ha dato KomaHwa uno screenshot, il nome del sito e
+quello che stavi facendo.

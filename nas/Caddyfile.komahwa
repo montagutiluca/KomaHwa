@@ -1,0 +1,11 @@
+
+# KomaHwa, stesso dominio e stesso certificato. Sul router: porta esterna 4778 -> 8444.
+https://esempio.ddns.net:8444 {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	encode gzip
+	reverse_proxy komahwa:4778
+}

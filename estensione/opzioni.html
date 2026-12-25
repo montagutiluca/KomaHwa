@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Opzioni di KomaHwa</title>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="stile/colori.css"><link rel="stylesheet" href="stile/stile.css">
+<script src="opzioni.js" type="module"></script>
+</head>
+<body>
+<main class="accesso">
+  <form id="modulo">
+    <h1>Collega KomaHwa</h1>
+    <p class="sec">Crea la chiave in KomaHwa: Impostazioni, Accesso, Estensione del browser.</p>
+    <label>Indirizzo del NAS<span class="campo"><input id="indirizzo" type="url" required placeholder="http://192.168.1.10:4778" autocomplete="off" spellcheck="false"></span></label>
+    <label>Chiave<span class="campo"><input id="chiave" type="password" required autocomplete="off" spellcheck="false"></span></label>
+    <button class="b pieno" id="salva">Salva e prova il collegamento</button>
+    <p id="esito" role="status" tabindex="-1"></p>
+    <p class="sec">Poi apri un capitolo su uno dei siti a mano e premi l’icona di KomaHwa: un clic salva un capitolo. Sulla pagina di una serie, la aggiunge alla libreria.</p>
+  </form>
+</main>
+</body>
+</html>

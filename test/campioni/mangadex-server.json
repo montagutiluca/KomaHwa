@@ -1,0 +1,15 @@
+{
+ "result": "ok",
+ "baseUrl": "https://nodo1.mangadex.network",
+ "chapter": {
+  "hash": "542dc4d3f2b349db9a6b2cf639a961bb",
+  "data": [
+   "1-f11f96892a881cfde9a2994d75e87b8a64bddae4a4363feff9869e1666ef54f2.jpg",
+   "2-84fce4b9696d14d43c8beef48685459ccf7c8294a95c76ae82c8e6e97d16d4b4.jpg"
+  ],
+  "dataSaver": [
+   "1-18af753a35653b42a9b2e53842c3e1a1eb15dfc423541bcaa1cd83f235e582a5.jpg",
+   "2-12ee2c391327b93f67acdf9c447d338c5651193e4471575831582792325dfbe8.jpg"
+  ]
+ }
+}

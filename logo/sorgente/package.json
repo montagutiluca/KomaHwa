@@ -1,0 +1,18 @@
+{
+  "name": "komahwa-logo",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "glifi": "node glifi.mjs",
+    "video": "remotion render src/index.ts Logo out/komahwa-logo.mp4 --codec h264 --crf 16 --overwrite"
+  },
+  "dependencies": {
+    "@fontsource/dela-gothic-one": "^5",
+    "@fontsource/yuji-syuku": "^5",
+    "@remotion/cli": "^4.0.550",
+    "opentype.js": "^1.3.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.550"
+  }
+}

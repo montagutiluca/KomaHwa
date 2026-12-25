@@ -1,0 +1,41 @@
+appId: it.komahwa.app
+productName: KomaHwa
+copyright: KomaHwa
+directories: { app: dist/app, output: dist/installatore, buildResources: windows }
+files: ["**/*"]
+asar: true
+npmRebuild: false
+electronLanguages: [it, en-US]
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  icon: logo/icona.ico
+  fileAssociations: [{ ext: khfonti, name: KomaHwa.Fonti, description: Fonti di KomaHwa, icon: logo/icona.ico }]
+# Chiude le porte di Electron che permetterebbero di usare KomaHwa.exe per eseguire altro codice.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+nsis:
+  # Solo per chi installa, senza permessi di amministratore. La cartella non si sceglie:
+  # disinstallando viene eliminata per intero, e non deve poter contenere l'archivio.
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  installerLanguages: [it_IT]
+  language: "1040"
+  uninstallDisplayName: KomaHwa
+  artifactName: KomaHwa-${version}-installa.${ext}
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: KomaHwa
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  # Niente aggiornamenti automatici: il pacchetto unico è più piccolo di 10 MB.
+  differentialPackage: false
+  installerSidebar: windows/lato.bmp
+  uninstallerSidebar: windows/lato.bmp
+  include: windows/installa.nsh

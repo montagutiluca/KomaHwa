@@ -1,0 +1,72 @@
+import type { KeyObject } from 'node:crypto'
+import { join } from 'node:path'
+import { setTimeout as attendi } from 'node:timers/promises'
+import type { FastifyInstance } from 'fastify'
+import base from '../fonti/indice.ts'
+import pacco from '../package.json' with { type: 'json' }
+import type { Lingua } from '../comune/tipi.ts'
+import { creaAccesso } from './accesso.ts'
+import { creaAggiornamento } from './aggiornamento.ts'
+import type { Ambiente } from './ambiente.ts'
+import { creaApp, type Api } from './api.ts'
+import { creaCampioni } from './campioni.ts'
+import { creaArchivio } from './archivio.ts'
+import { CHIAVE_FONTI } from './chiave-fonti.ts'
+import { creaCoda } from './coda.ts'
+import { creaConsegna } from './consegna.ts'
+import { creaDoppie } from './copie-doppie.ts'
+import { creaCopertine } from './copertine.ts'
+import { apriDb } from './db.ts'
+import { creaFonti, type Pacchetto } from './fonti.ts'
+import { creaLettura } from './lettura.ts'
+import { creaLibreria } from './libreria.ts'
+import { creaQualita } from './qualita.ts'
+import { creaUscite, type Novita } from './uscite.ts'
+import { creaTagli } from './tagli.ts'
+import { creaRete, type Rete } from './rete.ts'
+
+const GIORNO = 86_400_000
+export type Opzioni = { ambiente: Ambiente; rete?: Rete; ora?: () => number; /** vedi `Parti` */ gettone?: string; /** a fine controllo, se sono usciti capitoli */ uscite?: (n: Novita[]) => void; base?: Pacchetto; chiave?: KeyObject | null; /** riceve il codice per creare la prima password */ codice?: (c: string) => void; web?: string; cestinoDiSistema?: (percorso: string) => Promise<void> }
+
+export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; chiudi(): Promise<void> }> {
+  const { dati, archivio: cartella } = o.ambiente, ora = o.ora ?? Date.now, tempo = { ora, attendi: async (ms: number) => { await attendi(ms) } }
+  const db = apriDb(join(dati, 'komahwa.db')), archivio = creaArchivio(cartella, o.cestinoDiSistema), rete = o.rete ?? creaRete({ ...tempo, fetch, versione: pacco.version })
+
+  // Il segno nell'archivio si crea solo quando la cartella viene scelta. Dopo, se manca, la cartella non è raggiungibile.
+  if (db.prepare("SELECT valore FROM impostazione WHERE chiave = 'archivio'").get()?.valore !== cartella) {
+    await archivio.inizializza()
+    if (!db.prepare('SELECT 1 FROM serie LIMIT 1').get()) { const r = await archivio.ricostruisci(db); if (r.serie) console.log(`Libreria ricostruita dall'archivio: ${r.serie} serie, ${r.capitoli} capitoli, ${r.scartati.length} cartelle scartate`) }
+    db.prepare("INSERT OR REPLACE INTO impostazione VALUES ('archivio', ?)").run(cartella)
+  }
+
+  let api: Api | undefined, chiuso = false
+  const fonti = creaFonti({ cartella: join(dati, 'fonti'), base: o.base ?? base, chiave: o.chiave === undefined ? CHIAVE_FONTI : o.chiave, contesto: { rete, ...tempo }, cambiate: () => coda.fontiCambiate(fonti.manuale) })
+  const { sorgenti } = fonti
+  /** Un capitolo in più nell'archivio può cambiare la stima. Se non riesce, il capitolo è comunque salvo. */
+  function valuta(serie: number, lingua: Lingua) {
+    const cambiata = () => { coda.riscegli(serie, libreria.scelta(serie)); api?.avvisa('serie') }, male = (e: unknown) => { if (!chiuso) console.error('Stima della qualità:', e) }
+    try { if (qualita.valuta(serie, lingua)) cambiata() } catch (e) { male(e) }
+    qualita.accosta(serie, lingua).then((x) => { if (x && !chiuso) cambiata() }).catch(male)
+  }
+  const coda = creaCoda({ db, archivio, rete, sorgenti, ora, cambiata: () => api?.avvisa('coda'), archiviato: valuta })
+  const libreria = creaLibreria({ db, ora, manuale: fonti.manuale, presente: (s) => sorgenti.has(s) || fonti.manuale(s), accoda: (c) => coda.aggiungi(c) })
+  const qualita = creaQualita({ db, rete, sorgenti, ora, inPausa: (s) => coda.stato().pause.some((x) => x.sito === s), bloccata: (s, m) => coda.pausa(s, m) })
+  const campioni = creaCampioni({ qualita, rete, sorgenti, cartella: join(dati, 'temporanei'), bloccata: (s, m) => coda.pausa(s, m) })
+  await campioni.svuota(); await fonti.carica()
+  const aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
+  const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
+  await consegna.svuota()
+  const lettura = creaLettura({ db, ora })
+  api = creaApp({
+    db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), copertine, consegna,
+    aggiorna, uscite, ora, versione: pacco.version, cartellaArchivio: cartella, nomi: o.ambiente.nomi ?? [], ...(o.ambiente.proxy && { proxy: o.ambiente.proxy }), ...(o.ambiente.nomeHttps && { nomeHttps: o.ambiente.nomeHttps }), ...(o.ambiente.password && { accesso: creaAccesso({ file: join(dati, 'accesso.json'), ora, codice: o.codice ?? ((c) => console.log(`Primo accesso. Codice per creare la password: ${c}`)) }) }), ...(o.web && { web: o.web }), ...(o.gettone && { gettone: o.gettone }),
+  })
+  await api.app.ready()
+  // Sorgenti con capitoli già in archivio e mai misurate: salvati a mano prima di questa versione, o libreria ricostruita.
+  for (const x of db.prepare(`SELECT DISTINCT c.serie, k.lingua FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito
+    WHERE k.stato = 'archiviata' AND NOT EXISTS (SELECT 1 FROM qualita q WHERE q.serie = c.serie AND q.sito = k.sito AND q.lingua = k.lingua)`).all()) valuta(Number(x.serie), x.lingua as Lingua)
+  coda.avvia(); uscite.avvia()
+  const svuota = () => void archivio.svuotaCestino(ora() - 30 * GIORNO).catch((e) => console.error('Cestino:', e)), giro = setInterval(svuota, GIORNO)
+  giro.unref(); svuota()
+  return { app: api.app, async chiudi() { chiuso = true; clearInterval(giro); await api!.app.close(); await Promise.all([uscite.ferma(), coda.ferma()]); await campioni.svuota().catch(() => {}); db.close() } }
+}
