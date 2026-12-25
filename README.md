@@ -1,111 +1,109 @@
 <p align="center"><img src="logo/icona.svg" alt="" width="96"></p>
 <h1 align="center">KomaHwa</h1>
 
-**English** · [Italiano](README.it.md)
+**Italiano** · [English](README.en.md)
 
-Follow, read and archive manga and manhwa locally: a library that remembers where you stopped, new chapters checked automatically, a vertical-scroll reader, and chapters kept in a folder that stays yours. It runs as a Windows app, or in a container on a NAS that you open in the browser, phone included.
+Segue, legge e archivia manga e manhwa in locale: una libreria con il punto a cui sei arrivato, le uscite controllate da sole, un lettore a scorrimento verticale e i capitoli in una cartella che resta tua. Funziona come app per Windows oppure in un contenitore su un NAS, da aprire nel browser anche dal telefono.
 
-**[Download KomaHwa for Windows](https://github.com/montagutiluca/KomaHwa/releases/latest)**
+**[Scarica KomaHwa per Windows](https://github.com/montagutiluca/KomaHwa/releases/latest)** · **[Guida all'uso in PDF](docs/guida.pdf)**, con tutte le schermate.
 
-> The user interface is in **Italian only**. This page gives the Italian label next to each step. The illustrated [PDF guide](docs/guida.pdf) is in Italian.
+![Libreria con le serie in lettura](docs/screenshots/libreria.webp)
 
-![Library with the series being read](docs/screenshots/libreria.webp)
+> Le serie, le copertine e i capitoli di queste immagini sono inventati.
 
-> The series, covers and chapters in these pictures are made up.
+## Cosa fa
 
-## Features
+- **Libreria** con stato, voto, note ed etichette, capitoli da leggere in evidenza, tema chiaro e scuro.
+- **Più sorgenti per la stessa serie**: se a un sito manca un capitolo, lo cerca negli altri.
+- **Confronto della qualità** fra i siti, con un punteggio e con le stesse scene affiancate.
+- **Uscite controllate ogni 3 ore**, con download automatico e una notifica di Windows.
+- **Lettore verticale** con scorrimento automatico, tasti configurabili e ripresa dal punto esatto.
+- **Ritaglio**: nasconde annunci e avvisi, in un punto o in tutta la serie, senza toccare i file se non lo chiedi.
+- **Doppioni**: se un capitolo è salvato due volte, propone di tenere la copia migliore.
+- **Archivio semplice**: ogni capitolo è una cartella di normali immagini, leggibile anche senza KomaHwa.
+- **Siti aggiornabili a parte**, con un piccolo file firmato, senza reinstallare l'app.
 
-- **Library** with status, rating, notes and tags, unread chapters at a glance, light and dark theme.
-- **Several sources for one series**: if a site lacks a chapter, KomaHwa looks for it on the others.
-- **Quality comparison** between sites, with a score and with the same scenes side by side.
-- **New chapters checked every 3 hours**, with automatic download and a Windows notification.
-- **Vertical reader** with auto-scroll, configurable keys and resume from the exact spot.
-- **Cropping**: hides ads and notices, once or across the series, without touching the files unless you ask.
-- **Duplicates**: if a chapter is saved twice, it offers to keep the better copy.
-- **Plain archive**: each chapter is a folder of ordinary images, readable without KomaHwa.
-- **Sites updated separately**, with a small signed file, without reinstalling the app.
-
-| Dark theme | Phone |
+| Tema scuro | Telefono |
 |---|---|
-| ![Library with the dark theme](docs/screenshots/libreria-scura.webp) | <img src="docs/screenshots/telefono.webp" alt="Library on a phone" width="240"> |
+| ![Libreria con il tema scuro](docs/screenshots/libreria-scura.webp) | <img src="docs/screenshots/telefono.webp" alt="Libreria sul telefono" width="240"> |
 
-## How to use it
+## Come si usa
 
-### 1. Install and first start
+### 1. Installazione e primo avvio
 
-You need Windows 10 or 11, 64-bit. Download the installer from the [latest release](https://github.com/montagutiluca/KomaHwa/releases/latest) and open it. It is not signed, so Windows may show "Windows protected your PC": check that the SHA-256 matches the one on the release page, then press **More info** and **Run anyway**.
+Serve Windows 10 o 11 a 64 bit. Scarica l'installatore dall'[ultima versione](https://github.com/montagutiluca/KomaHwa/releases/latest) e aprilo. Non è firmato, quindi Windows può mostrare "PC protetto da Windows": controlla che lo SHA-256 sia quello scritto nella pagina della versione, poi premi **Ulteriori informazioni** ed **Esegui comunque**.
 
-On first start, choose the folder for your chapters. Pick a disk with plenty of space that is not synced with OneDrive or Dropbox.
+Al primo avvio scegli la cartella dove tenere i capitoli. Meglio un disco con molto spazio e non sincronizzato con OneDrive o Dropbox.
 
-### 2. Add a series
+### 2. Aggiungere una serie
 
-Press **Aggiungi manga** (add manga), type the title, preferably in English, or paste the address of the series. If it appears on several sites, tick them all. Then choose the language and what to download: new chapters only (**Scarica solo i nuovi**), everything (**Scarica tutto**), or nothing (**Avvisa soltanto**).
+Premi **Aggiungi manga**, scrivi il titolo (meglio in inglese) o incolla l'indirizzo della serie. Se compare su più siti, spuntali tutti. Poi scegli la lingua e cosa scaricare: solo i capitoli nuovi, tutti, oppure niente.
 
-![Searching for a series on several sites](docs/screenshots/aggiungi.webp)
+![Ricerca di una serie su più siti](docs/screenshots/aggiungi.webp)
 
-### 3. Sites saved by hand
+### 3. Siti da salvare a mano
 
-Some sites are saved only by hand, one chapter at a time: open the site from the KomaHwa window, press **Aggiungi alla libreria** (add to library) and, inside a chapter, **Salva capitolo** (save chapter). If the site asks for a check, you complete it yourself.
+Alcuni siti si salvano solo a mano, un capitolo alla volta: apri il sito dalla finestra di KomaHwa, premi **Aggiungi alla libreria** e, dentro un capitolo, **Salva capitolo**. Se il sito chiede una verifica, la superi tu.
 
-![Window of a site saved by hand](docs/screenshots/sito-a-mano.webp)
+![Finestra di un sito da salvare a mano](docs/screenshots/sito-a-mano.webp)
 
-### 4. Choose the source
+### 4. Scegliere la sorgente
 
-**Migliore quality of life** prefers automatic sites with more chapters, then quality. **Migliore qualità** (best quality) looks at the score only. Or pick a site yourself.
+**Migliore quality of life** preferisce i siti automatici con più capitoli, poi la qualità. **Migliore qualità** guarda solo il punteggio. Oppure scegli tu un sito.
 
-| Source menu | The same scenes compared |
+| Menu delle sorgenti | Stesse scene a confronto |
 |---|---|
-| ![Source menu](docs/screenshots/sorgenti.webp) | ![Image comparison](docs/screenshots/confronto.webp) |
+| ![Menu delle sorgenti](docs/screenshots/sorgenti.webp) | ![Confronto delle immagini](docs/screenshots/confronto.webp) |
 
-### 5. Read and crop
+### 5. Leggere e ritagliare
 
-Click the page to show or hide the controls. A chapter is marked as read when you reach the end. With **Ritaglia** (crop) you select a strip and hide it (**Nascondi**) or remove it from the file (**Elimina dal file**): the original goes to the Recycle Bin.
+Un clic sulla pagina mostra o nasconde i comandi. Il capitolo diventa letto quando arrivi in fondo. Con **Ritaglia** scegli una fascia e la nascondi, oppure la elimini dal file: l'originale va nel Cestino.
 
-| Reader | Cropping |
+| Lettore | Ritaglio |
 |---|---|
-| ![Reader with auto-scroll](docs/screenshots/lettore.webp) | ![Strip to remove](docs/screenshots/ritaglia.webp) |
+| ![Lettore con scorrimento automatico](docs/screenshots/lettore.webp) | ![Fascia da togliere](docs/screenshots/ritaglia.webp) |
 
-| Key | Action | Key | Action |
+| Tasto | Azione | Tasto | Azione |
 |---|---|---|---|
-| `M` | Show or hide the controls | `C` | Chapters |
-| `Space` | Start or stop auto-scroll | `O` | Reader settings |
-| `.` `,` | Faster, slower | `F` | Full screen |
-| `←` `→` | Previous or next chapter | `+` `−` | Wider or narrower pages |
-| `R` | Crop | `Ctrl` `K` | Search the library |
+| `M` | Mostra o nascondi i comandi | `C` | Capitoli |
+| `Spazio` | Avvia o ferma lo scorrimento | `O` | Impostazioni del lettore |
+| `.` `,` | Più veloce, più piano | `F` | Schermo intero |
+| `←` `→` | Capitolo precedente o seguente | `+` `−` | Pagine più larghe o più strette |
+| `R` | Ritaglia | `Ctrl` `K` | Cerca nella libreria |
 
-### 6. News and downloads
+### 6. Novità e download
 
-**Novità** lists new chapters day by day. **Download** shows what is arriving, what needs attention and the space left.
+**Novità** elenca i capitoli usciti giorno per giorno. **Download** mostra cosa sta arrivando, cosa è da sistemare e lo spazio rimasto.
 
-| News | Downloads |
+| Novità | Download |
 |---|---|
-| ![News page](docs/screenshots/novita.webp) | ![Downloads page](docs/screenshots/download.webp) |
+| ![Pagina Novità](docs/screenshots/novita.webp) | ![Pagina Download](docs/screenshots/download.webp) |
 
-## Sites
+## Siti
 
-| Mode | Sites |
+| Modo | Siti |
 |---|---|
-| Automatic | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll |
-| By hand only | Asura, Hive Toons, KS Scans, StoneScape |
+| Automatico | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll |
+| Solo a mano | Asura, Hive Toons, KS Scans, StoneScape |
 
-Sites change often: a source may stop working until it is updated.
+I siti cambiano spesso: una fonte può smettere di funzionare finché non viene aggiornata.
 
-## Responsible use
+## Uso responsabile
 
-- KomaHwa **does not contain or distribute manga** and is not affiliated with the sites listed. Names and trademarks belong to their owners.
-- It makes **one request at a time** per site, at least one second apart. If a site refuses, it stops: it does not work around protections or checks.
-- **Paid** chapters are never downloaded.
-- Use it for personal copies, within the laws of your country and the rules of each site. When you can, support authors and official releases.
+- KomaHwa **non contiene e non distribuisce manga** e non è collegato ai siti elencati. Nomi e marchi sono dei rispettivi proprietari.
+- Fa **una richiesta alla volta** per sito, con almeno un secondo di pausa. Se un sito rifiuta, si ferma: non aggira protezioni o verifiche.
+- I capitoli **a pagamento** non si scaricano mai.
+- Usalo per copie personali, nel rispetto delle leggi del tuo Paese e delle regole dei siti. Quando puoi, sostieni autori ed edizioni ufficiali.
 
-## Requirements to run the code
+## Requisiti per usare il codice
 
-For the Windows app, the installer is all you need.
+Per l'app di Windows basta l'installatore.
 
-- [Node.js](https://nodejs.org) 26 or later (TypeScript runs directly, SQLite is built in).
-- Windows 10 or 11, 64-bit, for the app and to build the installer.
-- Optional: a NAS with containers (tested on a QNAP, ARM 64-bit).
+- [Node.js](https://nodejs.org) 26 o successivo (esegue TypeScript direttamente, SQLite è incluso).
+- Windows 10 o 11 a 64 bit per l'app e per creare l'installatore.
+- Facoltativo: un NAS con i contenitori (provato su un QNAP, ARM a 64 bit).
 
-## Quick start
+## Avvio rapido
 
 ```powershell
 git clone https://github.com/montagutiluca/KomaHwa.git
@@ -115,41 +113,41 @@ npm run build
 npm start
 ```
 
-Then open http://localhost:4778. The database and chapters go in the `dati` folder; to change it, set `KH_DATI` and `KH_ARCHIVIO` (see `.env.example`):
+Poi apri http://localhost:4778. Database e capitoli finiscono nella cartella `dati`; per cambiarla imposta `KH_DATI` e `KH_ARCHIVIO` (vedi `.env.example`):
 
 ```powershell
 $env:KH_ARCHIVIO = 'D:\Manga\KomaHwa'
 ```
 
-| Command | What it does |
+| Comando | Cosa fa |
 |---|---|
-| `npm run installatore` | builds the Windows installer in `dist` |
-| `npm run nas` | copies the program to the NAS and prepares the compose file ([access from outside](docs/ACCESSO.md), in Italian) |
-| `npm run estensione` | builds the Chrome and Edge extension, which saves the chapter open in the browser to the NAS |
+| `npm run installatore` | crea l'installatore per Windows in `dist` |
+| `npm run nas` | copia il programma sul NAS e prepara il compose ([accesso da fuori](docs/ACCESSO.md)) |
+| `npm run estensione` | prepara l'estensione per Chrome ed Edge, che salva sul NAS il capitolo aperto nel browser |
 
-## Your data
+## I tuoi dati
 
-- Library, ratings and chapters stay on your PC or your NAS. No account, no statistics.
-- By default the program only answers on the computer it runs on. When it is open to the network, it asks for a password.
-- Git ignores `dati`, `.env` and the keys.
+- Libreria, voti e capitoli stanno solo sul tuo PC o sul tuo NAS. Nessun account e nessuna statistica.
+- Senza configurazione il programma risponde solo sul computer in cui gira. Aperto alla rete, chiede una password.
+- Git ignora `dati`, `.env` e le chiavi.
 
-## Development
+## Sviluppo
 
-`npm test` runs the tests, `npm run check` checks the types. The tests never use the Internet and work on pages with made-up titles and codes. Code and comments are in Italian.
+`npm test` esegue le prove, `npm run check` controlla i tipi. Le prove non usano Internet e lavorano su pagine con titoli e codici inventati. Codice e commenti sono in italiano.
 
-| Folder | Content |
+| Cartella | Contenuto |
 |---|---|
-| `motore` | Fastify server, SQLite database, archive, downloads |
-| `fonti` | site readers, in a package that can be updated separately |
-| `comune` | shared types and functions |
-| `web` | React interface |
-| `windows` | Electron app and installer |
-| `estensione` | browser extension |
-| `nas` | container and publishing to the NAS |
-| `test` | automated tests |
+| `motore` | server Fastify, database SQLite, archivio, download |
+| `fonti` | lettura dei siti, in un pacchetto aggiornabile a parte |
+| `comune` | tipi e funzioni condivise |
+| `web` | interfaccia React |
+| `windows` | app Electron e installatore |
+| `estensione` | estensione per il browser |
+| `nas` | contenitore e pubblicazione sul NAS |
+| `test` | prove automatiche |
 
-Source packages (`.khfonti`) are accepted only if signed with this project's key. If you publish your own version, use your own keys.
+I pacchetti delle fonti (`.khfonti`) sono accettati solo se firmati con la chiave di questo progetto. Chi ne pubblica una versione propria deve usare le proprie chiavi.
 
-## Licence
+## Licenza
 
-Code under the [MIT licence](LICENSE). The Inter typeface is under the [SIL Open Font License](web/stile/inter-LICENSE.txt).
+Codice con [licenza MIT](LICENSE). Il carattere Inter ha la [SIL Open Font License](web/stile/inter-LICENSE.txt).
