@@ -65,9 +65,10 @@ export function creaTagli({ db, archivio }: { db: DatabaseSync; archivio: Archiv
       if (!tolti.length || tolti.some((t) => !(t.da >= 0 && t.da < t.a && t.a <= p.altezza))) throw new ErroreUtente('Le parti da eliminare non sono valide')
       if (!m || m.larghezza !== p.larghezza || m.altezza !== dopoEliminazione(p.altezza, tolti)) throw new ErroreUtente('L’immagine ricevuta non corrisponde alla pagina ritagliata')
       const miei = spostaTagli(tagliDi(p.copia).filter((t) => t.pagina === id), tolti), tutti = [...tagliDi(p.copia).filter((t) => t.pagina !== id), ...miei], n = await archivio.sostituisci(`${p.cartella}/${p.file}`, b, p.ordine)
-      await archivio.cambiaCapitolo(p.cartella, (d) => ({ ...d, pagine: d.pagine.map((x, i) => i === p.ordine ? n : x) })); await annota(p.copia, p.cartella, tutti)
+      await archivio.cambiaCapitolo(p.cartella, (d) => ({ ...d, ritagliato: true, pagine: d.pagine.map((x, i) => i === p.ordine ? n : x) })); await annota(p.copia, p.cartella, tutti)
       transazione(db, () => {
         db.prepare('UPDATE pagina SET file = ?, altezza = ?, impronta = ?, byte = ? WHERE id = ?').run(n.file, n.altezza, n.impronta, n.byte!, id)
+        db.prepare('UPDATE copia SET ritagliata = 1 WHERE id = ?').run(p.copia)
         db.prepare('DELETE FROM taglio WHERE pagina = ?').run(id); for (const t of miei) db.prepare('INSERT INTO taglio (id, pagina, da, a) VALUES (?, ?, ?, ?)').run(t.id, id, t.da, t.a)
         for (const x of db.prepare('SELECT capitolo, frazione FROM posizione WHERE copia = ? AND pagina = ?').all(p.copia, p.ordine)) db.prepare('UPDATE posizione SET frazione = ? WHERE capitolo = ?').run(Math.min(1, dopoEliminazione(Number(x.frazione) * p.altezza, tolti) / n.altezza), x.capitolo!)
       })
@@ -76,10 +77,10 @@ export function creaTagli({ db, archivio }: { db: DatabaseSync; archivio: Archiv
     elimina: (id, impronta) => inFila(async () => {
       const p = intatta(id, impronta), tutte = Number(db.prepare('SELECT count(*) n FROM pagina WHERE copia = ?').get(p.copia)!.n)
       if (tutte < 2) throw new ErroreUtente('È l’unica pagina del capitolo: non si può eliminare')
-      const prima = await archivio.cambiaCapitolo(p.cartella, (d) => conTagli({ ...d, pagine: d.pagine.filter((_, i) => i !== p.ordine) }, (d.tagli ?? []).filter((t) => t.pagina !== p.ordine).map((t) => ({ ...t, pagina: t.pagina - Number(t.pagina > p.ordine) }))))
+      const prima = await archivio.cambiaCapitolo(p.cartella, (d) => conTagli({ ...d, ritagliato: true, pagine: d.pagine.filter((_, i) => i !== p.ordine) }, (d.tagli ?? []).filter((t) => t.pagina !== p.ordine).map((t) => ({ ...t, pagina: t.pagina - Number(t.pagina > p.ordine) }))))
       try { await archivio.cestina(`${p.cartella}/${p.file}`) } catch (e) { await archivio.cambiaCapitolo(p.cartella, () => prima); throw e }
       transazione(db, () => {
-        db.prepare('DELETE FROM pagina WHERE id = ?').run(id)
+        db.prepare('DELETE FROM pagina WHERE id = ?').run(id); db.prepare('UPDATE copia SET ritagliata = 1 WHERE id = ?').run(p.copia)
         for (const x of db.prepare('SELECT id FROM pagina WHERE copia = ? AND ordine > ? ORDER BY ordine').all(p.copia, p.ordine)) db.prepare('UPDATE pagina SET ordine = ordine - 1 WHERE id = ?').run(x.id!)
         const ultima = p.ordine === tutte - 1
         db.prepare('UPDATE posizione SET pagina = ?, frazione = ? WHERE copia = ? AND pagina = ?').run(ultima ? p.ordine - 1 : p.ordine, ultima ? 1 : 0, p.copia, p.ordine)

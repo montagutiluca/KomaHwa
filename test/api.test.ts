@@ -5,6 +5,8 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { setTimeout as attendi } from 'node:timers/promises'
 import { creaMotore } from '../motore/index.ts'
+import { creaArchivio } from '../motore/archivio.ts'
+import { apriDb } from '../motore/db.ts'
 import { campione, cartella, jpegFinto, reteFinta } from './aiuti.ts'
 import { cap, JPG, nuova, PNG } from './mondo.ts'
 
@@ -164,6 +166,23 @@ test('eliminare da una pagina WebP: il file nuovo è JPEG, il vecchio sparisce e
   const x = await nuova(t), W = campione('perdita.webp'); x.m.immagine = () => W; const id = await x.aggiungi({ scarica: 'tutto' }), d = await x.pronta(id, 2), k = d.capitoli.at(-1).copie[0].id, qui = join(x.archivio, 'Prova', '0001 [uno]'), pagine = async () => (await x.chiedi('GET', `/api/copie/${k}/pagine`)).j as any[], [a] = await pagine()
   assert.equal((await metti(x as any, a, jpegFinto(a.larghezza, a.altezza - 1), '0-1')).stato, 200); assert.deepEqual(readdirSync(qui).sort(), ['001.jpg', '002.webp', 'capitolo.json']); assert.equal((await x.chiedi('GET', `/api/pagine/${a.id}/file`)).x.headers['content-type'], 'image/jpeg')
   assert.deepEqual(readFileSync(join(x.archivio, '.cestino', new Date().toLocaleDateString('sv'), 'Prova', '0001 [uno]', '001 (originale).webp')), Buffer.from(W)); assert.equal((await pagine())[0].altezza, a.altezza - 1)
+})
+test('la forbice: tagli reversibili, definitivi e pagine eliminate; resta dopo la ricostruzione', async (t) => {
+  const x = await conCapitoli(t), segni = async () => (await x.chiedi('GET', `/api/serie/${x.id}`)).j.capitoli.flatMap((c: any) => c.copie).filter((k: any) => k.stato === 'archiviata').map((k: any) => [k.id, k.ritagliata]), di = async (id = x.copia) => (await segni()).find((s: any) => s[0] === id)[1]
+  assert.ok((await segni()).every((s: any) => s[1] === false)); const [a] = await x.pagine(), [t1] = (await x.chiedi('POST', '/api/tagli', { tagli: [{ pagina: a.id, da: 600, a: 700 }] }), (await x.pagine())[0].tagli)
+  assert.equal(await di(), true); assert.equal((await x.chiedi('DELETE', `/api/tagli/${t1.id}`)).stato, 200); assert.equal(await di(), false)
+  assert.equal((await metti(x, a, jpegFinto(100, 900), '100-200')).stato, 200); assert.equal(await di(), true); assert.equal(x.json().ritagliato, true); assert.equal(await di(x.copia2), false)
+  const [p] = await x.pagine(x.copia2); assert.equal((await x.chiedi('DELETE', `/api/pagine/${p.id}`, undefined, { 'x-komahwa-impronta': p.impronta })).stato, 200); assert.equal(await di(x.copia2), true)
+  await x.ricomincia(); const s = (await x.chiedi('GET', '/api/serie')).j[0].id; assert.deepEqual((await x.chiedi('GET', `/api/serie/${s}`)).j.capitoli.flatMap((c: any) => c.copie).filter((k: any) => k.stato === 'archiviata').map((k: any) => k.ritagliata), [true, true])
+})
+test('i ritagli fatti prima si riconoscono dagli originali nel Cestino, non i capitoli riscaricati', async (t) => {
+  const x = await conCapitoli(t), [a] = await x.pagine(), prima = readFileSync(join(x.qui, '001.jpg')); await metti(x, a, jpegFinto(100, 900), '100-200')
+  const arch = creaArchivio(x.archivio), file = join(x.qui, 'capitolo.json'), senza = () => { const { ritagliato: _, ...d } = x.json(); writeFileSync(file, JSON.stringify(d)) }
+  const segna = async () => { const d = apriDb(':memory:'); try { await arch.ricostruisci(d); const n = await arch.riconosciRitagli(d); return [n, Number(d.prepare('SELECT sum(ritagliata) n FROM copia').get()!.n)] } finally { d.close() } }
+  senza(); assert.deepEqual(await segna(), [1, 1]); assert.equal(x.json().ritagliato, true)
+  // Riscaricato: la pagina è di nuovo intera, anche se nel Cestino c'è ancora l'originale di prima.
+  senza(); const d = x.json(); writeFileSync(join(x.qui, '001.jpg'), prima); d.pagine[0] = { ...d.pagine[0], altezza: 1000, impronta: a.impronta, byte: prima.length }; writeFileSync(file, JSON.stringify(d)); assert.deepEqual(await segna(), [0, 0])
+  const [, b] = await x.pagine(); assert.equal((await x.chiedi('DELETE', `/api/pagine/${b.id}`, undefined, { 'x-komahwa-impronta': b.impronta })).stato, 200); senza(); assert.deepEqual(await segna(), [1, 1])
 })
 test('con il gettone ogni richiesta senza, o con uno sbagliato, è rifiutata', async (t) => {
   let k: Awaited<ReturnType<typeof creaMotore>> | undefined; t.after(() => k?.chiudi()); const c = cartella(t)

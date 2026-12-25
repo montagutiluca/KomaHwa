@@ -58,6 +58,8 @@ CREATE UNIQUE INDEX collegamento_sito ON collegamento (serie, sito)`,
 'ALTER TABLE collegamento ADD COLUMN titolo TEXT; ALTER TABLE collegamento ADD COLUMN info TEXT; ALTER TABLE collegamento ADD COLUMN infoIl INTEGER',
 // 8: la copertina secondo ogni sito, per poterla scegliere
 'ALTER TABLE collegamento ADD COLUMN copertina TEXT',
+// 9: il capitolo ha perso delle parti per sempre, con il ritaglio o l'eliminazione di una pagina
+'ALTER TABLE copia ADD COLUMN ritagliata INTEGER NOT NULL DEFAULT 0',
 ]
 
 /** La struttura che questo programma conosce. */

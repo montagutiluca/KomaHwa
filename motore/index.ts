@@ -29,6 +29,7 @@ import { creaTagli } from './tagli.ts'
 import { creaRete, type Rete } from './rete.ts'
 
 const GIORNO = 86_400_000
+const RITAGLI = 'ritagli:riconosciuti'
 export type Opzioni = { ambiente: Ambiente; rete?: Rete; ora?: () => number; /** vedi `Parti` */ gettone?: string; /** a fine controllo, se sono usciti capitoli */ uscite?: (n: Novita[]) => void; base?: Pacchetto; chiave?: KeyObject | null; /** chiude e ricrea il motore, dopo il ripristino di una copia */ riavvia?: () => void; /** riceve il codice per creare la prima password */ codice?: (c: string) => void; web?: string; cestinoDiSistema?: (percorso: string) => Promise<void> }
 
 export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; importazione: Importazione; chiudi(): Promise<void> }> {
@@ -61,6 +62,10 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; im
     const r = await archivio.allinea(db, fonti.manuale); db.prepare('DELETE FROM impostazione WHERE chiave = ?').run(DA_ALLINEARE)
     console.log(`Libreria ripristinata da una copia: ${r.tolti} capitoli senza più i file, ${r.aggiunti} ritrovati nell'archivio`)
   }
+  // Una volta sola: da qui in poi i ritagli si segnano quando si fanno.
+  if (!db.prepare('SELECT 1 FROM impostazione WHERE chiave = ?').get(RITAGLI) && await archivio.pronto()) try {
+    const n = await archivio.riconosciRitagli(db); db.prepare('INSERT INTO impostazione VALUES (?, ?)').run(RITAGLI, '1'); if (n) console.log(`Capitoli già ritagliati riconosciuti: ${n}`)
+  } catch (e) { console.error('Ritagli già fatti:', e) } // riprova al prossimo avvio
   const informazioni = creaInformazioni({ db, libreria, sorgenti, coda, ora }), aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda, informazioni }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
   const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ aggiorna, db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
   await consegna.svuota()

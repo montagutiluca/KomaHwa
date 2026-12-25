@@ -188,7 +188,7 @@ export function creaApp(p: Parti): Api {
   })
   app.get<{ Params: { id: number } }>('/api/serie/:id', { schema: conId }, async (r) => {
     const s = serieO404(r.params.id), n = r.params.id, info = new Map(fonti.elenco().map((f) => [f.id, f])), pause = new Map(coda.stato().pause.map((x) => [x.sito, x.motivo]))
-    const copie = Map.groupBy(db.prepare(`SELECT k.id, k.capitolo, k.sito, k.gruppo, k.lingua, k.accesso, k.stato, k.indirizzo, q.errore FROM copia k JOIN capitolo c ON c.id = k.capitolo LEFT JOIN coda q ON q.copia = k.id WHERE c.serie = ? ORDER BY k.id`).all(n), (k) => k.capitolo)
+    const copie = Map.groupBy(db.prepare(`SELECT k.id, k.capitolo, k.sito, k.gruppo, k.lingua, k.accesso, k.stato, k.indirizzo, k.ritagliata = 1 OR EXISTS (SELECT 1 FROM taglio t JOIN pagina p ON p.id = t.pagina WHERE p.copia = k.id) ritagliata, q.errore FROM copia k JOIN capitolo c ON c.id = k.capitolo LEFT JOIN coda q ON q.copia = k.id WHERE c.serie = ? ORDER BY k.id`).all(n), (k) => k.capitolo)
     // La prima volta che si apre, le informazioni che mancano arrivano da sole.
     p.informazioni(n).then((x) => { if (x) avvisa('serie') }).catch((e) => console.error('Informazioni della serie:', e))
     const dette = db.prepare('SELECT sito, titolo, info FROM collegamento WHERE serie = ? ORDER BY ordine').all(n), nomi = nomiDiversi(String(s.titolo), dette.flatMap((l) => l.titolo === null ? [] : [String(l.titolo)]))
@@ -198,7 +198,7 @@ export function creaApp(p: Parti): Api {
       byte: db.prepare('SELECT coalesce(sum(p.byte), 0) n FROM pagina p JOIN copia k ON k.id = p.copia JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ?').get(n)!.n,
       collegamenti: db.prepare('SELECT sito, indirizzo, aggiornatoIl FROM collegamento WHERE serie = ? ORDER BY ordine').all(n).map((l) => { const f = info.get(String(l.sito)); return { ...l, nome: f?.nome ?? l.sito, modo: f?.modo ?? 'tolta', ...(pause.has(String(l.sito)) && { pausa: pause.get(String(l.sito)) }) } }),
       piattaforme: libreria.piattaforme(n), qualita: qualita.esiti(n), riprendi: lettura.riprendi(n),
-      capitoli: db.prepare('SELECT id, numero, titolo, uscitoIl, lettoIl, scartatoIl FROM capitolo WHERE serie = ? ORDER BY ordine DESC, id DESC').all(n).map(({ scartatoIl, ...c }) => ({ ...c, scartato: scartatoIl !== null, copie: (copie.get(c.id!) ?? []).map(({ capitolo: _, ...k }) => k) })),
+      capitoli: db.prepare('SELECT id, numero, titolo, uscitoIl, lettoIl, scartatoIl FROM capitolo WHERE serie = ? ORDER BY ordine DESC, id DESC').all(n).map(({ scartatoIl, ...c }) => ({ ...c, scartato: scartatoIl !== null, copie: (copie.get(c.id!) ?? []).map(({ capitolo: _, ...k }) => ({ ...k, ritagliata: k.ritagliata === 1 })) })),
     }
   })
   app.patch<{ Params: { id: number }; Body: { stato?: StatoLettura; voto?: number | null; note?: string | null; etichette?: string[]; scarica?: ModoScarica } }>('/api/serie/:id', {

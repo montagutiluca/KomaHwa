@@ -35,6 +35,8 @@ export interface Archivio {
   /** Elimina un file già messo al sicuro nel Cestino. */
   scarta(percorso: string): Promise<void>
   spazioLibero(): Promise<number>
+  /** Segna i capitoli ritagliati prima che KomaHwa lo annotasse, dagli originali ancora nel `.cestino`. Quanti ne ha trovati. */
+  riconosciRitagli(db: DatabaseSync): Promise<number>
   /** Dopo il ripristino di una copia della libreria: i capitoli seguono i file che ci sono adesso. Le serie che la copia non conosce restano fuori. */
   allinea(db: DatabaseSync, manuale: (sito: Sito) => boolean): Promise<{ tolti: number; aggiunti: number }>
   ricostruisci(db: DatabaseSync): Promise<{ serie: number; capitoli: number; scartati: string[] }>
@@ -180,6 +182,32 @@ export function creaArchivio(cartella: string, cestinoDiSistema?: (percorso: str
     },
     async scarta(percorso) { const p = dentro(percorso); await richiedi(); await rm(p, { force: true, maxRetries: 5 }) },
 
+    async riconosciRitagli(db) {
+      if (cestinoDiSistema) return 0 // il Cestino di Windows non si può leggere
+      const cestino = join(radice, CESTINO), vuoto = () => [] as string[]; let n = 0
+      const trovati = new Map<string, string[]>()
+      for (const g of await readdir(cestino).catch(vuoto)) for (const s of await readdir(join(cestino, g)).catch(vuoto)) for (const c of await readdir(join(cestino, g, s)).catch(vuoto)) trovati.set(`${s}/${c}`, [...trovati.get(`${s}/${c}`) ?? [], join(cestino, g, s, c)])
+      for (const k of db.prepare("SELECT id, cartella FROM copia WHERE stato = 'archiviata' AND ritagliata = 0").all() as { id: number; cartella: string }[]) {
+        const pagine = db.prepare('SELECT file, larghezza, altezza FROM pagina WHERE copia = ?').all(k.id) as { file: string; larghezza: number; altezza: number }[]
+        const senza = (f: string) => f.replace(/\.\w+$/, ''), nate = async () => Math.min(...await Promise.all(pagine.map((p) => stat(join(dentro(k.cartella), p.file)).then((x) => x.mtimeMs))))
+        const ritagliato = async (qui: string) => {
+          const file = await readdir(qui).catch(vuoto), intero = file.includes('capitolo.json')
+          for (const f of file) {
+            const orig = /^(\d+) \(originale\)/.exec(f)?.[1]
+            // Un capitolo riscaricato ha di nuovo la pagina intera: conta solo se quella di adesso è più corta.
+            if (orig) { const p = pagine.find((x) => senza(x.file) === orig), m = p && misura(await readFile(join(qui, f))); if (p && m && m.larghezza === p.larghezza && m.altezza > p.altezza) return true }
+            // Una pagina eliminata è nata insieme alle altre; in un capitolo intero nel Cestino non dice nulla.
+            else if (!intero && /^\d+\.\w+$/.test(f) && !pagine.some((x) => senza(x.file) === senza(f)) && (await stat(join(qui, f))).mtimeMs >= await nate() - 600_000) return true
+          }
+          return false
+        }
+        for (const qui of trovati.get(k.cartella) ?? []) if (await ritagliato(qui)) {
+          await this.cambiaCapitolo(k.cartella, (d) => ({ ...d, ritagliato: true })); db.prepare('UPDATE copia SET ritagliata = 1 WHERE id = ?').run(k.id); n++; break
+        }
+      }
+      return n
+    },
+
     async allinea(db, manuale) {
       await richiedi()
       let tolti = 0, aggiunti = 0
@@ -187,7 +215,7 @@ export function creaArchivio(cartella: string, cestinoDiSistema?: (percorso: str
         const d = await leggiJson<DatiCapitolo>(join(dentro(k.cartella), 'capitolo.json'))
         if (!d || !Array.isArray(d.pagine)) { togliCopia(db, k, manuale); tolti++ }
         // Ritagli e pagine eliminate dopo la copia stanno già in capitolo.json.
-        else if (firma(d.pagine, d.tagli ?? []) !== firmaDi(db, k.id)) registraPagine(db, k.id, k.cartella, d)
+        else if (firma(d.pagine, d.tagli ?? [], !!d.ritagliato) !== firmaDi(db, k.id)) registraPagine(db, k.id, k.cartella, d)
       }
       const note = new Set(db.prepare("SELECT cartella FROM copia WHERE stato = 'archiviata'").all().map((x) => String(x.cartella)))
       for (const s of await readdir(radice, { withFileTypes: true })) {
@@ -242,11 +270,11 @@ async function integro(cartella: string, d: DatiCapitolo): Promise<boolean> {
 export function togliCopia(db: DatabaseSync, k: { id: number; sito: Sito }, manuale: (sito: Sito) => boolean): void {
   transazione(db, () => {
     db.prepare('DELETE FROM posizione WHERE copia = ?').run(k.id); db.prepare('DELETE FROM pagina WHERE copia = ?').run(k.id)
-    db.prepare('UPDATE copia SET stato = ?, cartella = NULL WHERE id = ?').run(manuale(k.sito) ? 'da salvare a mano' : 'disponibile', k.id)
+    db.prepare('UPDATE copia SET stato = ?, cartella = NULL, ritagliata = 0 WHERE id = ?').run(manuale(k.sito) ? 'da salvare a mano' : 'disponibile', k.id)
   })
 }
-const firma = (pagine: { file: string; impronta: string }[], tagli: { pagina: number; da: number; a: number }[]) => JSON.stringify([pagine.map((p) => [p.file, p.impronta]), unisci(tagli.map(({ pagina, da, a }) => ({ pagina, da, a })))])
-const firmaDi = (db: DatabaseSync, copia: number) => firma(db.prepare('SELECT file, impronta FROM pagina WHERE copia = ? ORDER BY ordine').all(copia) as { file: string; impronta: string }[], db.prepare('SELECT p.ordine pagina, t.da, t.a FROM taglio t JOIN pagina p ON p.id = t.pagina WHERE p.copia = ?').all(copia) as { pagina: number; da: number; a: number }[])
+const firma = (pagine: { file: string; impronta: string }[], tagli: { pagina: number; da: number; a: number }[], ritagliato: boolean) => JSON.stringify([ritagliato, pagine.map((p) => [p.file, p.impronta]), unisci(tagli.map(({ pagina, da, a }) => ({ pagina, da, a })))])
+const firmaDi = (db: DatabaseSync, copia: number) => firma(db.prepare('SELECT file, impronta FROM pagina WHERE copia = ? ORDER BY ordine').all(copia) as { file: string; impronta: string }[], db.prepare('SELECT p.ordine pagina, t.da, t.a FROM taglio t JOIN pagina p ON p.id = t.pagina WHERE p.copia = ?').all(copia) as { pagina: number; da: number; a: number }[], db.prepare('SELECT ritagliata FROM copia WHERE id = ?').get(copia)!.ritagliata === 1)
 
 function serieDi(db: DatabaseSync, cartella: string, j: SerieArchivio): number | undefined {
   let id = db.prepare('SELECT id FROM serie WHERE cartella = ?').get(cartella)?.id as number | undefined
@@ -280,7 +308,7 @@ export function registraPagine(db: DatabaseSync, copia: number, cartella: string
     db.prepare('DELETE FROM pagina WHERE copia = ?').run(copia)
     const ids = d.pagine.map((p, i) => db.prepare('INSERT INTO pagina (copia, ordine, file, larghezza, altezza, impronta, byte) VALUES (?, ?, ?, ?, ?, ?, ?)').run(copia, i, p.file, p.larghezza, p.altezza, p.impronta, p.byte ?? 0).lastInsertRowid)
     for (const t of d.tagli ?? []) if (ids[t.pagina] !== undefined) db.prepare('INSERT INTO taglio (pagina, da, a) VALUES (?, ?, ?)').run(ids[t.pagina]!, t.da, t.a)
-    db.prepare("UPDATE copia SET stato = 'archiviata', cartella = ? WHERE id = ?").run(cartella, copia)
+    db.prepare("UPDATE copia SET stato = 'archiviata', cartella = ?, ritagliata = ? WHERE id = ?").run(cartella, d.ritagliato ? 1 : 0, copia)
     db.prepare('DELETE FROM coda WHERE copia = ?').run(copia)
   })
 }

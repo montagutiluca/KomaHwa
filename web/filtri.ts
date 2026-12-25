@@ -33,7 +33,7 @@ export function daIndirizzo(s: string): Filtro {
   }
 }
 
-export type Copia = { id: number; sito: Sito; gruppo: string; lingua: Lingua; accesso: Accesso; stato: string; indirizzo: string | null; errore: string | null }
+export type Copia = { id: number; sito: Sito; gruppo: string; lingua: Lingua; accesso: Accesso; stato: string; indirizzo: string | null; errore: string | null; /** tagliata con KomaHwa */ ritagliata?: boolean }
 export type TipoStato = 'archiviata' | 'in corso' | 'in coda' | 'errore' | 'disponibile' | 'da salvare a mano' | 'registrazione' | 'pagamento' | 'assente'
 const UTILE: TipoStato[] = ['archiviata', 'in corso', 'in coda', 'errore', 'disponibile', 'da salvare a mano', 'registrazione', 'pagamento']
 const tipo = (k: Copia): TipoStato => k.stato === 'archiviata' || k.accesso === 'libero' ? k.stato as TipoStato : k.accesso
