@@ -5,6 +5,7 @@ import { CopertinaTrovata } from './Aggiungi.tsx'
 import { chiama, testoErrore, useDati, type StatoFonti, type Trovata } from './api.ts'
 import { A, Finestra, Ic, SCARICA, useAzione } from './base.tsx'
 import { perRicerca } from '../comune/numero.ts'
+import { Avanzamento, cercabili } from './Avanzamento.tsx'
 import { useRicerca } from './ricerca.ts'
 import { STATI, VOTI, votoScritto } from './filtri.ts'
 
@@ -97,31 +98,29 @@ export function Importa() {
           <label className="v"><span>Voto</span><select value={r.voto ?? ''} disabled={!r.scelta} onChange={(e) => cambia(r.riga, { voto: e.target.value ? +e.target.value : undefined })}><option value="">Non dato</option>{VOTI.map((v) => <option key={v} value={v}>{votoScritto(v)}</option>)}</select></label></li> })}</ul>}</div>
     <div className="piede-i">{corso && <span className="sec">Se importi adesso valgono solo le fonti già trovate.</span>}<label className="fila"><span>Capitoli nuovi</span><select value={scarica} onChange={(e) => setScarica(e.target.value as 'nuovi' | 'avvisa')}><option value="nuovi">{SCARICA.nuovi}</option><option value="avvisa">{SCARICA.avvisa}</option></select></label>
       <button className="b pieno" disabled={attesa || !scelte.length} aria-busy={attesa} onClick={() => void invia()}>{attesa ? 'Importo…' : `Importa ${serie(scelte.length)}`}</button></div>
-    {scegliRiga && <ScegliFonti r={scegliRiga} nome={nomeDi} chiudi={() => setAperta(null)} cambia={(f) => cambia(scegliRiga.riga, { fonti: f })} />}</>
+    {scegliRiga && <ScegliFonti r={scegliRiga} fonti={fonti} nome={nomeDi} chiudi={() => setAperta(null)} cambia={(f) => cambia(scegliRiga.riga, { fonti: f })} />}</>
 }
 
 /** Nomi simili già trovati, oppure una ricerca con un altro titolo. Una voce per sito. */
-function ScegliFonti({ r, nome, chiudi, cambia }: { r: Riga; nome(s: string): string; chiudi(): void; cambia(f: Riga['fonti']): void }) {
-  const [testo, setTesto] = useState(r.titolo), { r: esito, errore, cerca: attesa, ancora, invia: ricerca } = useRicerca(), ferme = occupati(r)
+function ScegliFonti({ r, fonti, nome, chiudi, cambia }: { r: Riga; fonti: StatoFonti | undefined; nome(s: string): string; chiudi(): void; cambia(f: Riga['fonti']): void }) {
+  const [testo, setTesto] = useState(r.titolo), { r: esito, errore, cerca, invia: ricerca } = useRicerca(), ferme = occupati(r)
   async function invia(e: FormEvent) {
-    e.preventDefault(); const q = testo.trim(); if (!q || attesa) return
-    await ricerca(q)
+    e.preventDefault(); const q = testo.trim(); if (!q) return
+    await ricerca(q, cercabili(fonti).map((f) => f.id))
   }
   const elenco = esito?.trovate ?? r.candidate
   return <Finestra titolo={`Fonti di "${r.titolo}"`} chiudi={chiudi}>
     <form onSubmit={invia} style={{ margin: '14px 0 6px' }}><label className="etichetta" htmlFor="titolo-fonte">Titolo o indirizzo della serie</label>
-      <div className="fila" style={{ marginTop: 6, flexWrap: 'nowrap' }}><span className="campo" style={{ flex: 1, minWidth: 0 }}><Ic n="cerca" /><input id="titolo-fonte" data-fuoco value={testo} onChange={(e) => setTesto(e.target.value)} enterKeyHint="search" autoComplete="off" spellCheck={false} /></span><button className="b pieno" disabled={attesa || !testo.trim()} aria-busy={attesa}>{attesa ? 'Cerco…' : 'Cerca'}</button></div></form>
-    <div className="risultati" aria-live="polite" aria-busy={attesa}>
+      <div className="fila" style={{ marginTop: 6, flexWrap: 'nowrap' }}><span className="campo" style={{ flex: 1, minWidth: 0 }}><Ic n="cerca" /><input id="titolo-fonte" data-fuoco value={testo} onChange={(e) => setTesto(e.target.value)} enterKeyHint="search" autoComplete="off" spellCheck={false} /></span><button className="b pieno" disabled={!testo.trim()} aria-busy={cerca}>Cerca</button></div></form>
+    {esito && !Object.keys(esito.siti).length ? cerca && <p className="sec" style={{ padding: '10px 0' }}>Leggo l’indirizzo…</p> : <Avanzamento fonti={cercabili(fonti)} siti={esito?.siti} cerca={cerca} />}
+    <div className="risultati" aria-live="polite" aria-busy={cerca}>
       {errore && <div className="nota err"><Ic n="attenzione" /><span>{errore}</span></div>}
-      {attesa ? <p className="sec" style={{ padding: '16px 0' }}>Chiedo a tutte le fonti, può volerci qualche secondo.</p>
-        : elenco.length === 0 ? <p style={{ padding: '16px 0' }}>{esito ? 'Nessuna serie con questo titolo. Prova il nome inglese o quello originale.' : 'Nessun nome simile trovato finora. Cerca con un altro titolo, per esempio quello originale.'}</p>
+      {elenco.length === 0 ? !cerca && <p style={{ padding: '16px 0' }}>{esito ? 'Nessuna serie con questo titolo. Prova il nome inglese o quello originale.' : 'Nessun nome simile trovato finora. Cerca con un altro titolo, per esempio quello originale.'}</p>
         : <p className="sec" style={{ padding: '10px 0 4px' }}>{esito ? 'Spunta la stessa serie su più fonti. Vale una voce per fonte.' : 'Già trovate con questo titolo. Vale una voce per fonte.'}</p>}
-      {esito?.errori.map((e) => <div className="nota" key={e.sito} style={{ marginTop: 10 }}><Ic n="attenzione" /><span>{nome(e.sito)}: {e.messaggio}</span></div>)}
-      {!attesa && elenco.map((t) => { const f = r.fonti[t.sito], si = !!f?.si && f.t.ref === t.ref, ferma = ferme.includes(t.sito); return <div className={`trovata ${si ? 'si' : ''}`} key={`${t.sito}/${t.ref}`}>
+      {elenco.map((t) => { const f = r.fonti[t.sito], si = !!f?.si && f.t.ref === t.ref, ferma = ferme.includes(t.sito); return <div className={`trovata ${si ? 'si' : ''}`} key={`${t.sito}/${t.ref}`}>
         <label><input type="checkbox" checked={si} disabled={ferma || t.serie !== undefined} onChange={() => cambia({ ...r.fonti, [t.sito]: { t, si: !si } })} aria-label={`${t.titolo} da ${nome(t.sito)}`} /><CopertinaTrovata t={t} />
           <span className="testo"><b className="due">{t.titolo}</b><span className="sec due"><span className="et">{nome(t.sito)}</span>{t.titoliAlt[0] && ` anche ${t.titoliAlt[0]}`}</span></span></label>
-        {ferma ? <span className="et">Fonte già scelta</span> : t.serie !== undefined ? <span className="et">Già in libreria</span> : <a className="b solo" href={t.indirizzo} target="_blank" rel="noreferrer noopener" aria-label={`Guarda ${t.titolo} su ${nome(t.sito)}`}><Ic n="esterno" /></a>}</div> })}
-      {ancora && <p className="sec" style={{ padding: '14px 0' }}>Provo gli altri nomi della serie sulle fonti che non l’hanno trovata…</p>}</div>
+        {ferma ? <span className="et">Fonte già scelta</span> : t.serie !== undefined ? <span className="et">Già in libreria</span> : <a className="b solo" href={t.indirizzo} target="_blank" rel="noreferrer noopener" aria-label={`Guarda ${t.titolo} su ${nome(t.sito)}`}><Ic n="esterno" /></a>}</div> })}</div>
     <div className="piede"><button className="b pieno" onClick={chiudi}>Fatto</button></div></Finestra>
 }
 

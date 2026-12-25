@@ -23,8 +23,9 @@ async function nuova(t: TestContext) {
   const c = cartella(t), r = reteFinta((u) => m.immagine(u)), dati = join(c, 'dati'), archivio = join(c, 'Archivio')
   const crea = () => creaMotore({ ambiente: { dati, archivio, porta: 4778, host: '127.0.0.1', password: false }, rete: r.rete, base: { versione: '2026.1.1', contratto: 1, fonti: [fonte('uno'), fonte('due'), { id: 'mano', nome: 'Mano', modo: 'mano' }] }, chiave: generateKeyPairSync('ed25519').publicKey })
   k = await crea()
-  const chiedi = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: object | Buffer, headers: Record<string, string> = {}) => { const x = await k!.app.inject({ method, url, headers: { host: '127.0.0.1:4778', ...headers }, ...(payload && { payload }) }); return { stato: x.statusCode, j: x.headers['content-type']?.includes('json') ? x.json() : null, x } }
-  return { m, r, c, archivio, chiedi, riavvia: async () => { await k!.chiudi(); k = await crea() }, ricomincia: async () => { await k!.chiudi(); rmSync(dati, { recursive: true, force: true, maxRetries: 5 }); k = await crea() }, aggiungi: async (o: object = {}) => (await chiedi('POST', '/api/serie', { sorgenti: [{ sito: 'uno', ref: 'x' }], scarica: 'avvisa', lingue: ['en'], ...o })).j.id as number,
+  const chiedi = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: object | Buffer, headers: Record<string, string> = {}) => { const x = await k!.app.inject({ method, url, headers: { host: '127.0.0.1:4778', ...headers }, ...(payload && { payload }) }); return { stato: x.statusCode, j: x.headers['content-type']?.includes('/json') ? x.json() : null, x } }
+  const cerca = async (q: string) => { const passi = (await chiedi('GET', '/api/cerca?q=' + encodeURIComponent(q))).x.body.trim().split('\n').map((y) => JSON.parse(y)); return { passi, trovate: passi.flatMap((y) => y.trovate ?? []), errori: passi.filter((y) => y.stato === 'errore').map(({ sito, messaggio }) => ({ sito, messaggio })) } }
+  return { m, r, c, archivio, chiedi, cerca, riavvia: async () => { await k!.chiudi(); k = await crea() }, ricomincia: async () => { await k!.chiudi(); rmSync(dati, { recursive: true, force: true, maxRetries: 5 }); k = await crea() }, aggiungi: async (o: object = {}) => (await chiedi('POST', '/api/serie', { sorgenti: [{ sito: 'uno', ref: 'x' }], scarica: 'avvisa', lingue: ['en'], ...o })).j.id as number,
     pronta: async (id: number, n: number) => { for (let i = 0; i < 300; i++) { const d = (await chiedi('GET', `/api/serie/${id}`)).j; if (d.capitoli.flatMap((x: any) => x.copie).filter((x: any) => x.stato === 'archiviata').length >= n) return d; await attendi(10) } assert.fail('non archiviato') } }
 }
 
@@ -34,9 +35,9 @@ test('Host non ammesso e richieste da un’altra origine rifiutati', async (t) =
   assert.equal((await x.chiedi('GET', '/api/serie', undefined, { 'sec-fetch-site': 'cross-site' })).stato, 403)
 })
 test('ricerca: un sito giù non ferma l’altro; riconosce gli indirizzi; segnala le serie già presenti', async (t) => {
-  const x = await nuova(t); x.m.giu.add('due'); const r = (await x.chiedi('GET', '/api/cerca?q=prova')).j
+  const x = await nuova(t); x.m.giu.add('due'); const r = (await x.cerca('prova'))
   assert.deepEqual(r.trovate.map((s: any) => s.sito), ['uno']); assert.deepEqual(r.errori, [{ sito: 'due', messaggio: 'due.test non accetta richieste (403)' }]); x.m.giu.clear()
-  await x.chiedi('POST', '/api/fonti/due/riprendi'); const id = await x.aggiungi(), dopo = (await x.chiedi('GET', '/api/cerca?q=prova')).j.trovate; assert.equal(dopo[0].serie, id); assert.deepEqual(dopo[1].simile, { id, titolo: 'Prova' })
+  await x.chiedi('POST', '/api/fonti/due/riprendi'); const id = await x.aggiungi(), dopo = (await x.cerca('prova')).trovate; assert.equal(dopo[0].serie, id); assert.deepEqual(dopo[1].simile, { id, titolo: 'Prova' })
   assert.equal((await x.chiedi('POST', '/api/riconosci', { indirizzo: 'https://due.test/x' })).j.sito, 'due'); const no = await x.chiedi('POST', '/api/riconosci', { indirizzo: 'https://boh.test/x' }); assert.equal(no.stato, 400); assert.match(no.j.errore, /nessuna sorgente/)
 })
 test('anteprima: capitoli per lingua e accesso prima di aggiungere, senza salvare nulla', async (t) => {
@@ -117,7 +118,7 @@ test('più sorgenti: una già di un’altra serie, non resta una serie a metà',
   const x = await nuova(t); await x.aggiungi({ sorgenti: [DUE[1]] }); const r = await x.chiedi('POST', '/api/serie', { sorgenti: DUE, scarica: 'avvisa', lingue: ['en'] }); assert.equal(r.stato, 400); assert.match(r.j.errore, /già/); assert.equal((await x.chiedi('GET', '/api/serie')).j.length, 1)
 })
 test('copertine della ricerca: solo quelle trovate, scaricate una volta', async (t) => {
-  const x = await nuova(t); assert.equal((await x.chiedi('GET', '/api/copertina?sito=uno&ref=x')).stato, 404); await x.chiedi('GET', '/api/cerca?q=prova')
+  const x = await nuova(t); assert.equal((await x.chiedi('GET', '/api/copertina?sito=uno&ref=x')).stato, 404); await x.cerca('prova')
   for (let i = 0; i < 2; i++) assert.equal((await x.chiedi('GET', '/api/copertina?sito=uno&ref=x')).x.headers['content-type'], 'image/jpeg'); assert.equal(x.r.richieste.filter((u) => u.endsWith('/cop')).length, 1)
 })
 test('scelta la sorgente, i capitoli in attesa passano a quella', async (t) => {
@@ -207,8 +208,7 @@ test('i download dicono il capitolo e se ne esiste già una copia salvata', asyn
   const x = await nuova(t); await x.chiedi('PUT', '/api/coda', { sospesa: true }); const id = await x.aggiungi({ scarica: 'tutto' }), r = (await x.chiedi('GET', '/api/coda')).j.righe
   assert.deepEqual(r.map((y: any) => [y.numero, y.salvato]), [['1', false], ['2', false]]); await x.chiedi('POST', '/api/capitoli/scarta', { capitoli: [r[0].capitolo], file: 'tieni' }); assert.deepEqual((await x.chiedi('GET', '/api/coda')).j.righe.map((y: any) => y.numero), ['2']); assert.ok(id)
 })
-test('ricerca con gli altri nomi: solo sui siti indicati e solo titoli uguali', async (t) => {
-  const x = await nuova(t), p = (await x.chiedi('GET', '/api/cerca?q=prova')).j; assert.equal(p.altri, undefined, 'l’hanno trovata tutti'); const u = (await x.chiedi('GET', '/api/cerca?q=altro%20uno')).j; assert.deepEqual(u.altri, undefined, 'due la trova con il titolo principale')
-  const r = await x.chiedi('POST', '/api/cerca/altri', { nomi: ['Boh', 'Altro due'], siti: ['due', 'mai'] }); assert.deepEqual(r.j.trovate.map((s: any) => s.sito), ['due']); assert.deepEqual((await x.chiedi('POST', '/api/cerca/altri', { nomi: ['Boh'], siti: ['uno', 'due'] })).j.trovate, [])
-  x.m.giu.add('due'); assert.deepEqual((await x.chiedi('POST', '/api/cerca/altri', { nomi: ['Prova'], siti: ['uno', 'due'] })).j.trovate.map((s: any) => s.sito), ['uno'])
+test('ricerca: un sito in pausa risulta subito con il suo motivo', async (t) => {
+  const x = await nuova(t); x.m.giu.add('due'); await x.cerca('prova'); const p = (await x.cerca('prova')).passi; assert.equal(p[0].sito, 'due'); assert.equal(p[0].stato, 'errore'); assert.match(p[0].messaggio, /403/); assert.equal(p.filter((y: any) => y.sito === 'due').length, 1)
+  assert.equal((await x.chiedi('GET', '/api/cerca')).stato, 400)
 })

@@ -1,23 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AltriNomi } from '../motore/altri-nomi.ts'
-import { chiama, testoErrore, type Trovata } from './api.ts'
+import type { Passo } from '../motore/ricerca.ts'
+import { chiama, passi, testoErrore, type Trovata } from './api.ts'
 
-export type Ricerca = { trovate: Trovata[]; errori: { sito: string; messaggio: string }[]; altri?: AltriNomi }
-/** Cerca un titolo o riconosce un indirizzo. Mostra subito i risultati, poi prova gli altri nomi della serie dove non è uscita. */
+export type StatoSito = Pick<Passo, 'stato' | 'messaggio'>
+/** `siti` è vuoto quando si legge un indirizzo: lì non si cerca da nessuna parte. */
+export type Ricerca = { trovate: Trovata[]; siti: Record<string, StatoSito> }
+/** Cerca un titolo su tutti i siti, mostrando ogni risposta appena arriva, o riconosce un indirizzo. Una ricerca nuova ferma la vecchia. */
 export function useRicerca() {
-  const [r, setR] = useState<Ricerca | null>(null), [errore, setErrore] = useState(''), [cerca, setCerca] = useState(false), [ancora, setAncora] = useState(false), giro = useRef(0)
-  useEffect(() => () => { giro.current++ }, [])
-  async function invia(q: string) {
-    const n = ++giro.current, mia = () => n === giro.current
-    setCerca(true); setAncora(false); setErrore(''); setR(null)
-    let prima: Ricerca
-    try { prima = /^https?:\/\//i.test(q) ? { trovate: [await chiama<Trovata>('POST', '/api/riconosci', { indirizzo: q })], errori: [] } : await chiama<Ricerca>('GET', '/api/cerca?q=' + encodeURIComponent(q)) }
-    catch (x) { if (mia()) { setErrore(testoErrore(x)); setCerca(false) } return }
-    if (!mia()) return
-    setR(prima); setCerca(false)
-    if (!prima.altri) return
-    setAncora(true)
-    try { const { trovate } = await chiama<{ trovate: Trovata[] }>('POST', '/api/cerca/altri', prima.altri); if (mia() && trovate.length) setR({ ...prima, trovate: [...prima.trovate, ...trovate] }) } catch { /* restano i primi risultati */ } finally { if (mia()) setAncora(false) }
+  const [r, setR] = useState<Ricerca | null>(null), [errore, setErrore] = useState(''), [cerca, setCerca] = useState(false), ferma = useRef<AbortController>(null)
+  useEffect(() => () => ferma.current?.abort(), [])
+  async function invia(q: string, siti: string[]) {
+    ferma.current?.abort(); const c = ferma.current = new AbortController(), mia = () => !c.signal.aborted, indirizzo = /^https?:\/\//i.test(q)
+    setCerca(true); setErrore(''); setR({ trovate: [], siti: indirizzo ? {} : Object.fromEntries(siti.map((k) => [k, { stato: 'cerco' }])) })
+    try {
+      if (indirizzo) { const t = await chiama<Trovata>('POST', '/api/riconosci', { indirizzo: q }); if (mia()) setR({ trovate: [t], siti: {} }) }
+      else await passi<Passo<Trovata>>('/api/cerca?q=' + encodeURIComponent(q), c.signal, ({ sito, trovate = [], ...stato }) => { if (mia()) setR((x) => ({ trovate: [...x!.trovate, ...trovate], siti: { ...x!.siti, [sito]: stato } })) })
+    } catch (x) {
+      if (mia()) { setErrore(testoErrore(x)); setR((y) => y?.trovate.length ? y : null) }
+    } finally { if (mia()) { setCerca(false); setR((y) => y && { ...y, siti: Object.fromEntries(Object.entries(y.siti).filter(([, s]) => s.stato !== 'cerco')) }) } } // a risposta interrotta nessuna rotella resta accesa
   }
-  return { r, errore, cerca, ancora, invia }
+  return { r, errore, cerca, invia }
 }

@@ -3,6 +3,7 @@ import { LINGUE, type Lingua } from '../comune/tipi.ts'
 import type { ModoScarica } from '../motore/libreria.ts'
 import { chiama, useDati, type Conteggi, type Impostazioni, type StatoAccesso, type StatoFonti, type Trovata } from './api.ts'
 import { app } from './app.ts'
+import { Avanzamento, cercabili } from './Avanzamento.tsx'
 import { useRicerca } from './ricerca.ts'
 import { A, capitoli, Finestra, Ic, NOME_LINGUA, SCARICA, Segnaposto, useAvviso, useAzione, vai } from './base.tsx'
 
@@ -20,17 +21,17 @@ const Logo = ({ f }: { f: { nome: string; logo?: string } }) => f.logo ? <img sr
 
 /** Senza `collega` aggiunge una serie nuova; con `collega` cerca altre sorgenti per quella serie. */
 export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: number; titolo: string; collegamenti: { sito: string; nome: string }[] } }) {
-  const [testo, setTesto] = useState(collega?.titolo ?? ''), { r, errore, cerca, ancora, invia: ricerca } = useRicerca(), [scelta, setScelta] = useState<Anteprima | null>(null), [apre, setApre] = useState('')
+  const [testo, setTesto] = useState(collega?.titolo ?? ''), { r, errore, cerca, invia: ricerca } = useRicerca(), [scelta, setScelta] = useState<Anteprima | null>(null), [apre, setApre] = useState('')
   const [scelte, setScelte] = useState<Trovata[]>([]) // restano anche cambiando ricerca: la stessa serie può avere titoli diversi
   const { dati: fonti } = useDati<StatoFonti>('/api/fonti', ['fonti']), { dati: imp } = useDati<Impostazioni>('/api/impostazioni', []), avviso = useAvviso(), { attesa, fai } = useAzione()
   const { dati: nas } = useDati<StatoAccesso>('/api/accesso', []), mano = fonti?.fonti.filter((f) => f.inizio && !f.segue) ?? []
   const nome = (s: string) => fonti?.fonti.find((f) => f.id === s)?.nome ?? s
 
   async function invia(e: FormEvent) {
-    e.preventDefault(); const q = testo.trim(); if (!q || cerca) return
+    e.preventDefault(); const q = testo.trim(); if (!q) return
     const host = URL.canParse(q) ? new URL(q).hostname : '', mano = host && app ? fonti?.fonti.find((f) => !f.segue && f.domini?.some((d) => d === host || d.startsWith('*.') && host.endsWith(d.slice(1)))) : undefined
     if (mano) { if (await fai(() => app!.apriSito(mano.id, q))) chiudi(); return }
-    await ricerca(q)
+    await ricerca(q, cercabili(fonti).map((f) => f.id))
   }
   const spunta = (t: Trovata) => setScelte((l) => l.some((x) => chiave(x) === chiave(t)) ? l.filter((x) => chiave(x) !== chiave(t)) : [...l.filter((x) => x.sito !== t.sito), t]) // una voce per sito: scegliendone un'altra, sostituisce la prima
   const apri = (l: Trovata[]) => { setApre(l.length > 1 ? 'tutte' : chiave(l[0]!)); void fai(async () => setScelta(await chiama<Anteprima>('POST', '/api/anteprima', { sorgenti: l.map(rif) }))).then(() => setApre('')) }
@@ -39,13 +40,11 @@ export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: 
   if (scelta) return <Dettagli x={scelta} nome={nome} predefinito={imp?.scarica ?? 'nuovi'} indietro={() => setScelta(null)} chiudi={chiudi} />
   return <Finestra titolo={collega ? 'Collega altre sorgenti' : 'Aggiungi un manga'} chiudi={chiudi}>
     <form onSubmit={invia} style={{ margin: '14px 0 6px' }}><label className="etichetta" htmlFor="titolo-serie">Titolo o indirizzo della serie</label>
-      <div className="fila" style={{ marginTop: 6, flexWrap: 'nowrap' }}><span className="campo" style={{ flex: 1, minWidth: 0 }}><Ic n="cerca" /><input id="titolo-serie" data-fuoco value={testo} onChange={(e) => setTesto(e.target.value)} enterKeyHint="search" autoComplete="off" spellCheck={false} /></span><button className="b pieno" disabled={cerca || !testo.trim()} aria-busy={cerca}>{cerca ? 'Cerco…' : 'Cerca'}</button></div></form>
+      <div className="fila" style={{ marginTop: 6, flexWrap: 'nowrap' }}><span className="campo" style={{ flex: 1, minWidth: 0 }}><Ic n="cerca" /><input id="titolo-serie" data-fuoco value={testo} onChange={(e) => setTesto(e.target.value)} enterKeyHint="search" autoComplete="off" spellCheck={false} /></span><button className="b pieno" disabled={!testo.trim()} aria-busy={cerca}>Cerca</button></div></form>
+    {r && !Object.keys(r.siti).length ? cerca && <p className="sec" style={{ padding: '10px 0' }}>Leggo l’indirizzo…</p> : <Avanzamento fonti={cercabili(fonti)} siti={r?.siti} cerca={cerca} />}
     <div className="risultati" aria-live="polite" aria-busy={cerca}>
       {errore && <div className="nota err"><Ic n="attenzione" /><span>{errore}</span></div>}
-      {cerca && <p className="sec" style={{ padding: '16px 0' }}>Chiedo a tutte le sorgenti, può volerci qualche secondo.</p>}
-      {!r && !cerca && !errore && <p className="sec" style={{ padding: '16px 0' }}>Cerco in {fonti?.fonti.filter((f) => (f.modo === 'auto' || f.segue) && !f.pausa).map((f) => f.nome).join(', ') || 'tutte le sorgenti'}.</p>}
-      {r?.errori.map((e) => <div className="nota" key={e.sito} style={{ marginTop: 10 }}><Ic n="attenzione" /><span>{nome(e.sito)}: {e.messaggio}</span></div>)}
-      {r && !r.trovate.length && <p style={{ padding: '16px 0' }}>Nessuna serie con questo titolo. Prova il nome inglese o quello originale.</p>}
+      {r && !cerca && !r.trovate.length && <p style={{ padding: '16px 0' }}>Nessuna serie con questo titolo. Prova il nome inglese o quello originale.</p>}
       {r && r.trovate.length > 1 && <p className="sec" style={{ padding: '10px 0 4px' }}>Spunta la stessa serie su più sorgenti per aggiungerla una volta sola. Vale una voce per sorgente.</p>}
       {r?.trovate.map((t) => { const mia = collega && t.serie === collega.id, occupata = t.serie === undefined && !!collega?.collegamenti.some((c) => c.sito === t.sito), qui = apre === chiave(t), si = scelte.some((x) => chiave(x) === chiave(t)); return <div className={`trovata ${si ? 'si' : ''}`} key={chiave(t)}>
         <label><input type="checkbox" checked={si} disabled={t.serie !== undefined || occupata || attesa} onChange={() => spunta(t)} aria-label={`Scegli insieme ad altre: ${t.titolo} da ${nome(t.sito)}`} /><CopertinaTrovata t={t} />
@@ -56,7 +55,6 @@ export function Aggiungi({ chiudi, collega }: { chiudi(): void; collega?: { id: 
           : collega ? <button className="b mite" disabled={attesa} aria-busy={qui} onClick={() => unisci([t], collega)} aria-label={`Collega ${t.titolo} da ${nome(t.sito)}`}>{qui ? 'Collego…' : 'Collega'}</button>
           : <span className="azioni-t">{t.simile && <button className="b mite" disabled={attesa} aria-busy={qui} onClick={() => unisci([t], t.simile!)}>Collega</button>}<button className={`b ${t.simile ? '' : 'mite'}`} disabled={attesa} aria-busy={qui} onClick={() => apri([t])} aria-label={`Scegli ${t.titolo} da ${nome(t.sito)}`}>{qui ? 'Leggo…' : t.simile ? 'Aggiungi a parte' : 'Scegli'}</button></span>}
       </div> })}
-      {ancora && <p className="sec" style={{ padding: '14px 0' }}>Provo gli altri nomi della serie sulle sorgenti che non l’hanno trovata…</p>}
       {(app || nas?.attivo) && !cerca && mano.length > 0 && <section className="siti-mano"><h3>Siti da aprire</h3><p className="sec">Qui non si possono cercare: apri il sito, trova la serie e {app ? 'aggiungila dalla sua finestra' : 'premi l’estensione di KomaHwa'}.</p>
         <div>{mano.map((f) => !app ? <a className="b bordo" key={f.id} href={f.inizio} target="_blank" rel="noreferrer" aria-label={`Apri ${f.nome} in un’altra scheda`}><Logo f={f} /><span>{f.nome}</span><Ic n="esterno" /></a> : <button type="button" className="b bordo" key={f.id} disabled={attesa} aria-label={`Apri ${f.nome}`} onClick={() => void fai(() => app!.apriSito(f.id)).then((ok) => { if (ok) chiudi() })}><Logo f={f} /><span>{f.nome}</span><Ic n="esterno" /></button>)}</div></section>}
     </div>

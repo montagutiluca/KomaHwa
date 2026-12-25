@@ -42,7 +42,7 @@ async function nuova(t: TestContext) {
   const crea = () => creaMotore({ ora: () => Date.now() + orologio.avanti, ambiente: { dati, archivio: join(c, 'Archivio'), porta: 4778, host: '127.0.0.1', password: false }, rete: reteFinta(() => campione('a.jpg')).rete, chiave: null,
     base: { versione: '2026.1.1', contratto: 1, fonti: [fonte('uno'), fonte('due'), { ...fonte('tre'), modo: 'mano', cattura: () => ({ inizio: 'https://tre.test/', domini: ['tre.test'], leggi: () => ({ tipo: 'altro' }) }) }, { id: 'asura', nome: 'Asura', modo: 'mano', cattura: (x) => creaAsura(x.ora) }] } })
   k = await crea()
-  const chiedi = async (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const x = await k!.app.inject({ method, url, headers: { host: '127.0.0.1:4778' }, ...(payload && { payload }) }); return { stato: x.statusCode, j: x.json() as any } }
+  const chiedi = async (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => { const x = await k!.app.inject({ method, url, headers: { host: '127.0.0.1:4778' }, ...(payload && { payload }) }); return { stato: x.statusCode, j: (String(x.headers['content-type']).includes('/json') ? x.json() : null) as any, x } }
   const guarda = async (testo: string) => (await chiedi('POST', '/api/importa/anteprima', { testo })).j.righe as any[]
   /** Come fa la schermata: rimanda le righe scelte. */
   const voce = ({ titolo, stato, voto, letto, lettoIl, note, etichette, indirizzo, sito }: any, x: object = {}) => JSON.parse(JSON.stringify({ titolo, stato, voto, letto, lettoIl, note, etichette, indirizzo, sito, ...x }))
@@ -140,5 +140,5 @@ test('reimportando si aggiungono le fonti nuove alla serie che c’è già', asy
 test('sito a mano seguito da solo: i capitoli arrivano, si salvano a mano e non si mettono in coda', async (t) => {
   const x = await nuova(t); await x.importa(csv({ t: 'Lantern', c: '4.0', u: 'https://tre.test/l' })); const s = await x.scheda('Lantern')
   assert.equal(s.collegamenti[0].modo, 'mano'); assert.equal(s.capitoli.length, 5); assert.equal(s.capitoli[0].copie[0].stato, 'da salvare a mano'); assert.equal((await x.elenco())[0].daLeggere, 1); assert.equal((await x.chiedi('GET', '/api/coda')).j.righe.length, 0)
-  assert.deepEqual((await x.chiedi('GET', '/api/fonti')).j.fonti.filter((f: any) => f.segue).map((f: any) => f.id), ['tre']); assert.ok((await x.chiedi('GET', '/api/cerca?q=x')).j.trovate)
+  assert.deepEqual((await x.chiedi('GET', '/api/fonti')).j.fonti.filter((f: any) => f.segue).map((f: any) => f.id), ['tre']); assert.ok((await x.chiedi('GET', '/api/cerca?q=x')).x.body.trim().split('\n').flatMap((y: string) => JSON.parse(y).trovate ?? []))
 })

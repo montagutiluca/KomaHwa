@@ -1,3 +1,4 @@
+import { PassThrough } from 'node:stream'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { open, readFile } from 'node:fs/promises'
@@ -23,7 +24,7 @@ import type { Scarti } from './scarti.ts'
 import { AUTOMATICHE, type Automatica } from '../comune/scelta-fonte.ts'
 import type { DaCercare, Importazione, Voce } from './importa.ts'
 import type { Lettura } from './lettura.ts'
-import { altriNomi, provaNomi, type AltriNomi } from './altri-nomi.ts'
+import { cercaPassi, type Passo } from './ricerca.ts'
 import { chiaveTitolo, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
 import type { Qualita } from './qualita.ts'
 import type { Tagli } from './tagli.ts'
@@ -136,17 +137,12 @@ export function creaApp(p: Parti): Api {
       return { ...t, ...(mia !== undefined ? { serie: mia } : simile && { simile }) }
     })
   }
-  app.get<{ Querystring: { q: string; sito?: Sito } }>('/api/cerca', { schema: { querystring: oggetto({ q: testo, sito }, ['q']) } }, async (r) => {
-    const pause = new Set(coda.stato().pause.map((x) => x.sito)), qui = [...fonti.sorgenti].filter(([k]) => !pause.has(k) && (!r.query.sito || k === r.query.sito))
-    const e = await Promise.all(qui.map(([k, s]) => conPausa(coda, k, () => s.cerca(r.query.q))))
-    const trovate = e.flatMap((x) => fallito(x) ? [] : x), altri = r.query.sito ? undefined : altriNomi(r.query.q, trovate, qui.filter((_, i) => !fallito(e[i])).map(([k]) => k))
-    return { trovate: conPresenza(trovate), errori: e.filter(fallito), ...(altri && { altri }) }
-  })
-  // Secondo giro: dove il primo nome non ha trovato la serie si provano gli altri, finché uno corrisponde.
-  app.post<{ Body: AltriNomi }>('/api/cerca/altri', { schema: { body: oggetto({ nomi: { type: 'array', items: testo, minItems: 1, maxItems: 6 }, siti: { type: 'array', items: sito, minItems: 1, maxItems: 50 } }) } }, async (r) => {
-    const pause = new Set(coda.stato().pause.map((x) => x.sito))
-    const e = await Promise.all([...fonti.sorgenti].filter(([k]) => r.body.siti.includes(k) && !pause.has(k)).map(([k, s]) => provaNomi(r.body.nomi, async (n) => { const x = await conPausa(coda, k, () => s.cerca(n)); return fallito(x) ? null : x })))
-    return { trovate: conPresenza(e.flat()) }
+  // Una riga per ogni novità: chi cerca vede i risultati di un sito appena risponde.
+  app.get<{ Querystring: { q: string } }>('/api/cerca', { schema: { querystring: oggetto({ q: testo }) } }, async (r, a) => {
+    const fuori = new PassThrough(), pause = coda.stato().pause.filter((x) => fonti.sorgenti.has(x.sito)), scrivi = (p: Passo) => { if (!fuori.destroyed) fuori.write(JSON.stringify(p.trovate ? { ...p, trovate: conPresenza(p.trovate) } : p) + '\n') }
+    for (const x of pause) scrivi({ sito: x.sito, stato: 'errore', messaggio: x.motivo })
+    void cercaPassi(r.query.q, [...fonti.sorgenti.keys()].filter((k) => !pause.some((x) => x.sito === k)), (k, n) => conPausa(coda, k, () => fonti.sorgenti.get(k)!.cerca(n)), scrivi, { fermo: () => fuori.destroyed }).then(() => fuori.end(), (e) => fuori.destroy(e))
+    return a.type('application/x-ndjson').header('cache-control', 'no-store').header('x-accel-buffering', 'no').send(fuori)
   })
   app.get<{ Querystring: { sito: Sito; ref: string } }>('/api/copertina', { schema: { querystring: oggetto({ sito, ref: testo }) } }, async (r, a) => {
     const u = copertine.get(`${r.query.sito}/${r.query.ref}`), b = u ? await p.copertine.miniatura(u) : null, tipo = b && tipoDi(Buffer.from(b))

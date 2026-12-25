@@ -33,6 +33,18 @@ export async function chiama<T = unknown>(metodo: 'GET' | 'POST' | 'PUT' | 'PATC
   if (!r.ok) throw new Error(j?.errore ?? 'Qualcosa non ha funzionato')
   return j as T
 }
+/** Risposta a righe: ognuna si consegna appena arriva. */
+export async function passi<T>(url: string, signal: AbortSignal, arriva: (x: T) => void): Promise<void> {
+  let r: Response
+  try { r = await fetch(url, { signal }) } catch { throw new Error('KomaHwa non risponde. Controlla che l’app sia aperta.') }
+  if (r.status === 401) dispatchEvent(new Event('kh:fuori'))
+  if (!r.ok || !r.body) throw new Error((await r.json().catch(() => null))?.errore ?? 'Qualcosa non ha funzionato')
+  const l = r.body.pipeThrough(new TextDecoderStream()).getReader(); let resto = ''
+  for (;;) {
+    const x = await l.read().catch(() => { throw new Error('La ricerca si è interrotta. Riprova.') }); if (x.done) return
+    const righe = (resto + x.value).split('\n'); resto = righe.pop()!; for (const riga of righe) if (riga) arriva(JSON.parse(riga) as T)
+  }
+}
 export const testoErrore = (e: unknown) => e instanceof Error ? e.message : String(e)
 
 // Il motore dice cosa è cambiato; chi mostra quei dati li rilegge.
