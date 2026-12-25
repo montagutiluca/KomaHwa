@@ -35,6 +35,11 @@ function Scelta({ s, chiudi }: { s: Scheda; chiudi(): void }) {
     } catch (e) { if (viva.current) setGuasto((e as Error).message) }
   }
   useEffect(() => { viva.current = true; void apri(); return () => { viva.current = false } }, [])
+  // Chi torna dalla pagina di un sito a mano trova la copertina appena mandata dall'estensione.
+  useEffect(() => {
+    const torna = () => { if (document.visibilityState === 'visible') chiama<{ fonti: Fonte[] }>('GET', `${base}e`).then((d) => { for (const f of d.fonti) if (!f.automatica && f.misure) cambia(f.sito, { misure: f.misure }) }, () => {}) }
+    document.addEventListener('visibilitychange', torna); return () => document.removeEventListener('visibilitychange', torna)
+  }, [])
 
   const usa = (sito: Sito | null) => chiama('PUT', `${base}a`, { sito })
   const salva = () => void fai(async () => { const k = scelta!; await usa(k); chiudi(); avviso(`Copertina di ${nome(k)} in uso.`, { annulla: () => void fai(() => usa(null)) }) })
@@ -50,7 +55,7 @@ function Scelta({ s, chiudi }: { s: Scheda; chiudi(): void }) {
           <span className={`cop ${x.attesa && !x.misure ? 'osso-c' : ''}`}>{x.misure ? immagine(x) : !x.attesa && <Segnaposto />}</span>
           <span className="sotto-c"><input type="radio" name="copertina" checked={scelta === x.sito} disabled={!x.misure} onChange={() => setScelta(x.sito)} />
             <span className="nome-c">{f?.logo && <img src={f.logo} alt="" width={22} height={22} />}<b>{nome(x.sito)}</b>{x.inUso && <span className="et">In uso</span>}{migliore === x.sito && <span className="et ok">Più definita</span>}
-              <span className="sec">{x.attesa ? 'Caricamento…' : x.misure ? misure(x.misure) : x.automatica ? '' : 'Si vede solo aprendo il sito a mano'}</span>{x.errore && <span className="sec errore-c" role="alert">{x.errore}</span>}</span></span></label> })}
+              <span className="sec">{x.attesa ? 'Caricamento…' : x.misure ? misure(x.misure) : x.automatica ? '' : 'Apri la serie sul sito e premi l’estensione'}</span>{x.errore && <span className="sec errore-c" role="alert">{x.errore}</span>}</span></span></label> })}
         {!voci && !guasto && [0, 1].map((i) => <span className="carta-c" key={i} aria-hidden="true"><span className="cop osso-c" /></span>)}
       </div></div>
     <div className="piede"><button className="b" onClick={chiudi}>Annulla</button><button className="b pieno" disabled={attesa || scelta === null || scelta === inUso || !grande} aria-busy={attesa} onClick={salva}>Usa questa copertina</button></div></Finestra>

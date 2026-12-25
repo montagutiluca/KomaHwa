@@ -92,3 +92,11 @@ test('il numero di un capitolo già noto vale più di quello letto nella pagina'
   const x = await nuova(t), s = (await x.chiedi('POST', '/api/consegna/serie', x.vista({ tipo: 'serie', serie: SERIE, capitoli: [{ ...C('12'), ref: 'r' }] }))).j.serie, p = CAP('1'); assert.ok(p.tipo === 'capitolo'); p.capitolo.ref = 'r'
   const g = (await x.chiedi('POST', '/api/consegna/guarda', x.vista(p))).j; assert.equal(g.serie, s); assert.equal(g.numero, '12')
 })
+test('la copertina di un sito a mano arriva anche se la serie ne usa un’altra, senza cambiarla', async (t) => {
+  const x = await nuova(t), pagina = (sito: string, dominio: string) => ({ sito, indirizzo: `https://${dominio}/x`, html: JSON.stringify({ tipo: 'serie', serie: { ...SERIE, sito, indirizzo: `https://${dominio}/x`, copertina: `https://${dominio}/cop` }, capitoli: [] }) })
+  const s = (await x.chiedi('POST', '/api/consegna/serie', pagina('altro', 'altro.test'))).j, u = `/api/consegna/copertina/${s.serie}`; assert.equal(s.copertina, 'https://altro.test/cop'); await x.chiedi('PUT', u, x.img(1))
+  const due = (await x.chiedi('POST', '/api/consegna/serie', pagina('mano', 'mano.test'))).j; assert.equal(due.serie, s.serie); assert.equal(due.copertina, 'https://mano.test/cop'); await x.chiedi('PUT', u, Buffer.from(jpegFinto(900, 1300, 2)))
+  const d = (await x.chiedi('GET', `/api/serie/${s.serie}/copertine`)).j; assert.deepEqual(d.fonti.map((f: any) => [f.sito, f.inUso, f.misure?.larghezza]), [['altro', true, 800], ['mano', false, 900]])
+  assert.equal((await x.chiedi('POST', '/api/consegna/serie', pagina('mano', 'mano.test'))).j.copertina, undefined)
+  assert.equal((await x.chiedi('PUT', `/api/serie/${s.serie}/copertina`, { sito: 'mano' })).stato, 200)
+})

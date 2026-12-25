@@ -68,7 +68,7 @@ export function creaCopertine({ db, rete, sorgenti, cartella, ora }: { db: Datab
     /** L'indirizzo della copertina, se il file non c'è ancora. */
     async manca(serie: number): Promise<string | null> { const x = percorso(serie); return x && !await readFile(x.file).catch(() => null) ? x.url : null },
     /** Copertina arrivata da una finestra: il motore non può chiederla da solo. */
-    async scrivi(serie: number, b: Uint8Array) { const x = percorso(serie); if (x) await conserva(x.file, b) },
+    async scrivi(serie: number, b: Uint8Array, url?: string) { const f = url ? fileDi(serie, url) : percorso(serie)?.file; if (f) await conserva(f, b) },
     /** Tutte quelle della serie, anche non in uso. */
     async togli(serie: number) { for (const f of await readdir(cartella).catch(() => [])) if (f.startsWith(`${serie}-`)) await rm(join(cartella, f), { force: true }) },
   }

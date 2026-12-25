@@ -59,7 +59,14 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
     if (simile) { libreria.collega(simile.id, s); libreria.completa(simile.id, s); return simile.id }
     const nuova = libreria.aggiungi(s, 'avvisa'); libreria.completa(nuova, s); return nuova
   }
-  async function conCopertina(serie: number) { const u = await copertine.manca(serie); return u && fonti.elenco().some((f) => f.modo === 'mano' && f.domini && ammesso(new URL(u), f.domini)) ? { copertina: u } : {} }
+  /** Quale copertina manca, prima quella in uso e poi quella del sito aperto: è l'indirizzo a cui salvare l'immagine che arriva. */
+  const attese = new Map<number, string>()
+  async function conCopertina(serie: number, sito: Sito) {
+    const sua = db.prepare('SELECT copertina FROM collegamento WHERE serie = ? AND sito = ?').get(serie, sito)?.copertina as string | null | undefined
+    const dalSito = (u: string) => URL.canParse(u) && fonti.elenco().some((f) => f.modo === 'mano' && f.domini && ammesso(new URL(u), f.domini))
+    for (const u of [await copertine.manca(serie), sua && !await copertine.salvata(serie, sua) ? sua : null]) if (u && dalSito(u)) { attese.set(serie, u); return { copertina: u } }
+    return {}
+  }
   async function butta(id: string) { aperte.delete(id); await rm(qui(id), { recursive: true, force: true, maxRetries: 5 }) }
   async function aperta(id: string): Promise<Aperta> {
     for (const [k, a] of aperte) if (ora() - a.ultima > ORA && !a.chiude) await butta(k)
@@ -86,7 +93,7 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
     // Chi aspettava lo stesso capitolo da un'altra sorgente ne farebbe un doppione.
     for (const x of db.prepare("SELECT id FROM copia WHERE capitolo = ? AND lingua = ? AND stato IN ('in coda', 'errore')").all(copia.capitolo, c.lingua ?? 'en')) coda.togli(Number(x.id))
     archiviato(serie, c.lingua ?? 'en')
-    await butta(id); return { ...copia, serie, ...await conCopertina(serie) }
+    await butta(id); return { ...copia, serie, ...await conCopertina(serie, a.sito) }
   }
 
   return {
@@ -97,13 +104,13 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
       if (p.tipo === 'capitolo') { const gia = s.serie === undefined ? undefined : archiviata(s.serie, v.sito, p.capitolo); return { tipo: 'capitolo', titolo: p.serie.titolo, numero: numeroPulito(p.capitolo.numero), pagine: p.pagine.length, ...(gia && { salvato: gia.capitolo }), ...s } }
       if (s.serie === undefined) return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s }
       libreria.completa(s.serie, p.serie) // chi viene da un'importazione ha solo l'indirizzo
-      return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s, nuovi: (await capitoliDi(s.serie, v.sito, p.capitoli)).length, ...await conCopertina(s.serie) }
+      return { tipo: 'serie', titolo: p.serie.titolo, capitoli: p.capitoli.length, ...s, nuovi: (await capitoliDi(s.serie, v.sito, p.capitoli)).length, ...await conCopertina(s.serie, v.sito) }
     },
     async serie(v) {
       const p = leggi(v)
       if (p.tipo !== 'serie') throw new ErroreUtente('Apri la pagina della serie per aggiungerla')
       const serie = inLibreria(p.serie); await capitoliDi(serie, v.sito, p.capitoli)
-      return { serie, ...await conCopertina(serie) }
+      return { serie, ...await conCopertina(serie, v.sito) }
     },
     async apri(v) {
       const { domini } = cattura(v.sito), p = leggi(v)
@@ -126,7 +133,7 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
       await writeFile(qui(id, n), b); a.arrivate.add(n)
     },
     async fine(id) { const a = await aperta(id); return a.chiude ??= concludi(id, a).finally(() => { delete a.chiude }) },
-    copertina: (serie, b) => { if (!misura(b)) throw new ErroreUtente('La copertina non è un’immagine valida'); return copertine.scrivi(serie, b) },
+    copertina: (serie, b) => { if (!misura(b)) throw new ErroreUtente('La copertina non è un’immagine valida'); const u = attese.get(serie); attese.delete(serie); return copertine.scrivi(serie, b, u) },
     async svuota() { aperte.clear(); await rm(cartella, { recursive: true, force: true, maxRetries: 5 }); await mkdir(cartella, { recursive: true }) },
   }
 }
