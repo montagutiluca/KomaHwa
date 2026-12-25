@@ -126,7 +126,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
       return ref
     },
     aggiungi: (t, scarica, lingue = ['en']) => proprietaria(t) ?? transazione(db, () => {
-      const id = Number(db.prepare('INSERT INTO serie (titolo, titoliAlt, copertina, scarica, aggiuntaIl) VALUES (?, ?, ?, ?, ?)').run(t.titolo, JSON.stringify(t.titoliAlt), t.copertina ?? null, scarica, ora()).lastInsertRowid)
+      const id = Number(db.prepare('INSERT INTO serie (titolo, titoliAlt, copertina, scarica, aggiuntaIl, stato) VALUES (?, ?, ?, ?, ?, ?)').run(t.titolo, JSON.stringify(t.titoliAlt), t.copertina ?? null, scarica, ora(), 'daLeggere').lastInsertRowid)
       collega(id, t); libreria.scegliLingue(id, lingue)
       return id
     }),

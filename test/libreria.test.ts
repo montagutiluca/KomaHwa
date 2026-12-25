@@ -49,7 +49,7 @@ test('elenco: conteggi, ultimo letto e ultimo uscito', () => {
   const { db, l } = nuova(), s = l.aggiungi(S('A'), 'avvisa')
   l.aggiornaCapitoli(s, 'flame', ['1', '2', '9', '10', '11'].map((n) => C(n, { uscitoIl: +n })))
   db.exec("UPDATE capitolo SET lettoIl = 7 WHERE numero IN ('1', '9'); UPDATE copia SET stato = 'archiviata' WHERE id IN (1, 2)")
-  assert.deepEqual(l.elenco(tutti), [{ id: s, titolo: 'A', titoliAlt: [], nomi: [], stato: 'lettura', etichette: [], siti: ['flame'], lingue: ['en'], letto: '9', ultimo: '11', daLeggere: 2, pronti: 0, archiviati: 2, lettoIl: 7, uscitoIl: 11 }])
+  assert.deepEqual(l.elenco(tutti), [{ id: s, titolo: 'A', titoliAlt: [], nomi: [], stato: 'daLeggere', etichette: [], siti: ['flame'], lingue: ['en'], letto: '9', ultimo: '11', daLeggere: 2, pronti: 0, archiviati: 2, lettoIl: 7, uscitoIl: 11 }])
 })
 test('elenco: filtri e ordini', () => {
   const { db, l } = nuova(), a = l.aggiungi(S('Zèta', 'flame', ['Disastrous']), 'avvisa'), b = l.aggiungi(S('Alfa', 'drake'), 'avvisa'), t = (f: object) => l.elenco({ ...tutti, ...f }).map((x) => x.id)
@@ -79,3 +79,4 @@ test('una sola voce per sito: un’altra edizione mescolerebbe i suoi numeri ai 
   assert.throws(() => l.collega(s, volumi), /già collegat/); assert.equal(db.prepare('SELECT count(*) n FROM collegamento').get()?.n, 1)
   assert.equal(l.simile(volumi), undefined); assert.equal(l.simile(S('A', 'drake'))?.id, s)
 })
+test('una serie nuova parte da leggere', () => { const { l } = nuova(); l.aggiungi(S('A'), 'avvisa'); assert.equal(l.elenco(tutti)[0]!.stato, 'daLeggere') })
