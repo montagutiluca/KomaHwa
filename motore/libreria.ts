@@ -8,7 +8,7 @@ import { transazione } from './db.ts'
 export type StatoLettura = 'lettura' | 'daLeggere' | 'pausa' | 'completata' | 'abbandonata'
 export type ModoScarica = 'tutto' | 'nuovi' | 'avvisa'
 export type FiltroLibreria = { stato?: StatoLettura; etichette?: string[]; sito?: Sito; testo?: string; soloDaLeggere?: boolean; ordine: 'uscita' | 'lettura' | 'titolo' | 'voto' }
-export type RigaLibreria = { id: number; titolo: string; titoliAlt: string[]; /** come la chiamano le fonti in uso, se in modo diverso dal titolo */ nomi: string[]; stato: StatoLettura; voto?: number; etichette: string[]; siti: Sito[]; lingue: Lingua[]; copertina?: string; letto?: string; ultimo?: string; daLeggere: number; /** da leggere e già nell'archivio */ pronti: number; archiviati: number; /** l'ultimo capitolo aperto non è finito */ aMeta?: 1; lettoIl?: number; uscitoIl?: number }
+export type RigaLibreria = { id: number; titolo: string; titoliAlt: string[]; /** come la chiamano le fonti in uso, se in modo diverso dal titolo */ nomi: string[]; stato: StatoLettura; voto?: number; etichette: string[]; siti: Sito[]; lingue: Lingua[]; copertina?: string; letto?: string; ultimo?: string; daLeggere: number; /** da leggere e già nell'archivio */ pronti: number; archiviati: number; /** l'ultimo capitolo aperto non è finito */ aMeta?: 1; scarica: ModoScarica; /** la pagina della serie su ogni sito */ indirizzi: Record<Sito, string>; lettoIl?: number; uscitoIl?: number }
 export type Piattaforma = { sito: Sito; lingua: Lingua; totale: number; liberi: number; aPagamento: number; registrazione: number; archiviati: number; ultimo?: string; ultimoLibero?: string }
 export interface Libreria {
   aggiungi(t: SerieTrovata, scarica: ModoScarica, lingue?: Lingua[]): number
@@ -32,6 +32,8 @@ export interface Libreria {
   sceglieCopia(capitolo: number, lingua: Lingua, /** per molti capitoli insieme: si calcola una volta */ ordine?: Sito[]): number | undefined
   /** `sceglieCopia` per molti capitoli della stessa serie. */
   scelta(serie: number): (capitolo: number, lingua: Lingua) => number | undefined
+  /** Le copie da scaricare per avere tutti i capitoli liberi di una serie, dal primo. Quelle non riuscite si riprovano. */
+  mancanti(serie: number): { copia: number; capitolo: number; daLeggere: boolean }[]
   /** I siti collegati, dal preferito all'ultimo. */
   ordineFonti(serie: number, lingua: Lingua): Sito[]
   scegliLingue(serie: number, lingue: Lingua[]): void
@@ -183,6 +185,15 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
       const ordini = new Map<Lingua, Sito[]>()
       return (capitolo, lingua) => { const o = ordini.get(lingua) ?? libreria.ordineFonti(serie, lingua); ordini.set(lingua, o); return libreria.sceglieCopia(capitolo, lingua, o) }
     },
+    mancanti(serie) {
+      const l = db.prepare('SELECT lingue FROM serie WHERE id = ?').get(serie)?.lingue, scegli = libreria.scelta(serie)
+      const errore = db.prepare("SELECT id FROM copia WHERE capitolo = ? AND lingua = ? AND stato = 'errore' AND accesso = 'libero'")
+      return (l ? JSON.parse(String(l)) as Lingua[] : []).flatMap((lingua) => db.prepare(`SELECT id, ordine > coalesce((SELECT max(ordine) FROM capitolo WHERE serie = ?1 AND lettoIl IS NOT NULL AND scartatoIl IS NULL), -1) nuovo
+        FROM capitolo WHERE serie = ?1 AND scartatoIl IS NULL ORDER BY ordine, id`).all(serie).flatMap((c) => {
+        const capitolo = Number(c.id), copia = errore.get(capitolo, lingua)?.id as number | undefined ?? scegli(capitolo, lingua)
+        return copia === undefined ? [] : [{ copia, capitolo, daLeggere: c.nuovo === 1 }]
+      }))
+    },
     // Prima l'ordine delle sorgenti, poi il gruppo preferito.
     sceglieCopia(capitolo, lingua, ordine) {
       const k = db.prepare(`SELECT k.id, k.sito, c.serie FROM copia k JOIN capitolo c ON c.id = k.capitolo LEFT JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito
@@ -217,12 +228,13 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
         capitoli AS (SELECT c.serie, max(c.ordine) ultimo, max(c.uscitoIl) uscitoIl, sum(c.ordine > coalesce(l.fino, -1)) daLeggere FROM capitolo c JOIN serie s ON s.id = c.serie LEFT JOIN letti l ON l.serie = c.serie
           WHERE c.scartatoIl IS NULL AND EXISTS (SELECT 1 FROM copia k WHERE k.capitolo = c.id AND instr(s.lingue, k.lingua)) GROUP BY c.serie),
         archivio AS (SELECT c.serie, count(DISTINCT c.id) n, count(DISTINCT iif(c.ordine > coalesce(l.fino, -1), c.id, NULL)) pronti FROM capitolo c JOIN copia k ON k.capitolo = c.id AND k.stato = 'archiviata' LEFT JOIN letti l ON l.serie = c.serie WHERE c.scartatoIl IS NULL GROUP BY c.serie)
-        SELECT s.id, s.titolo, s.titoliAlt, s.stato, s.voto, s.etichette, s.lingue, s.copertina, l.lettoIl, c.uscitoIl, coalesce(c.daLeggere, 0) daLeggere, coalesce(a.pronti, 0) pronti, coalesce(a.n, 0) archiviati,
+        SELECT s.id, s.titolo, s.titoliAlt, s.stato, s.scarica, s.voto, s.etichette, s.lingue, s.copertina, l.lettoIl, c.uscitoIl, coalesce(c.daLeggere, 0) daLeggere, coalesce(a.pronti, 0) pronti, coalesce(a.n, 0) archiviati,
           (SELECT json_group_array(sito ORDER BY ordine) FROM collegamento WHERE serie = s.id) siti, (SELECT json_group_array(titolo ORDER BY ordine) FROM collegamento WHERE serie = s.id AND titolo IS NOT NULL) nomi,
+          (SELECT json_group_object(sito, indirizzo) FROM collegamento WHERE serie = s.id AND indirizzo LIKE 'https://%') indirizzi,
           (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = l.fino AND scartatoIl IS NULL LIMIT 1) letto, (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = c.ultimo AND scartatoIl IS NULL LIMIT 1) ultimo,
           (SELECT iif(c.lettoIl IS NULL, 1, NULL) FROM posizione p JOIN capitolo c ON c.id = p.capitolo WHERE c.serie = s.id AND c.scartatoIl IS NULL ORDER BY p.quando DESC LIMIT 1) aMeta
         FROM serie s LEFT JOIN letti l ON l.serie = s.id LEFT JOIN capitoli c ON c.serie = s.id LEFT JOIN archivio a ON a.serie = s.id`).all()
-        .map((r) => ({ ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null)), titoliAlt: JSON.parse(String(r.titoliAlt)), nomi: nomiDiversi(String(r.titolo), JSON.parse(String(r.nomi))), etichette: JSON.parse(String(r.etichette)), lingue: JSON.parse(String(r.lingue)), siti: [...new Set(JSON.parse(String(r.siti)))] }) as RigaLibreria)
+        .map((r) => ({ ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null)), titoliAlt: JSON.parse(String(r.titoliAlt)), nomi: nomiDiversi(String(r.titolo), JSON.parse(String(r.nomi))), etichette: JSON.parse(String(r.etichette)), lingue: JSON.parse(String(r.lingue)), indirizzi: JSON.parse(String(r.indirizzi)), siti: [...new Set(JSON.parse(String(r.siti)))] }) as RigaLibreria)
       const q = perRicerca(f.testo ?? ''), titolo = (a: RigaLibreria, b: RigaLibreria) => a.titolo.localeCompare(b.titolo, 'it', { numeric: true })
       const per = { titolo: () => 0, uscita: (r: RigaLibreria) => r.uscitoIl ?? 0, lettura: (r: RigaLibreria) => r.lettoIl ?? 0, voto: (r: RigaLibreria) => r.voto ?? 0 }[f.ordine]
       return righe.filter((r) => (!f.stato || r.stato === f.stato) && (!f.sito || r.siti.includes(f.sito)) && (!f.soloDaLeggere || r.daLeggere > 0)

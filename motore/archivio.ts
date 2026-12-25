@@ -4,6 +4,8 @@ import { dirname, extname, join, relative, resolve, sep, isAbsolute } from 'node
 import type { DatabaseSync } from 'node:sqlite'
 import { LINGUE, sitoValido, type DatiCapitolo, type Lingua, type PaginaSalvata, type SerieArchivio, type Sito } from '../comune/tipi.ts'
 import { transazione } from './db.ts'
+import { nomeSicuro, numeroLungo } from '../comune/cbz.ts'
+import { unisci } from '../comune/tagli.ts'
 import { misura } from './immagini.ts'
 
 export interface Cantiere {
@@ -33,6 +35,8 @@ export interface Archivio {
   /** Elimina un file già messo al sicuro nel Cestino. */
   scarta(percorso: string): Promise<void>
   spazioLibero(): Promise<number>
+  /** Dopo il ripristino di una copia della libreria: i capitoli seguono i file che ci sono adesso. Le serie che la copia non conosce restano fuori. */
+  allinea(db: DatabaseSync, manuale: (sito: Sito) => boolean): Promise<{ tolti: number; aggiunti: number }>
   ricostruisci(db: DatabaseSync): Promise<{ serie: number; capitoli: number; scartati: string[] }>
 }
 
@@ -43,16 +47,8 @@ const SEGNO = '.komahwa', PARZIALE = '.parziale-', CESTINO = '.cestino'
 const ESTENSIONI = { jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif', avif: 'avif' }
 const FILE_PAGINA = /^\d{3,}\.(jpg|png|webp|gif|avif)$/
 
-export function nomeSicuro(titolo: string): string {
-  let s = titolo.normalize('NFC').replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ')
-  while (Buffer.byteLength(s) > 170) s = [...s].slice(0, -1).join('')
-  s = s.replace(/^[. ]+|[. ]+$/g, '') || 'Senza titolo'
-  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s) ? '_' + s : s
-}
-
 export function nomeCapitolo(numero: string, sito: Sito, lingua: Lingua = 'en'): string {
-  const m = /^(\d+)(\.\d+)?$/.exec(numero)
-  return `${m ? m[1]!.padStart(4, '0') + (m[2] ?? '') : nomeSicuro(numero)} [${sito}${lingua === 'en' ? '' : ' ' + lingua}]`
+  return `${numeroLungo(numero)} [${sito}${lingua === 'en' ? '' : ' ' + lingua}]`
 }
 
 const esiste = (p: string) => access(p).then(() => true, () => false)
@@ -184,6 +180,31 @@ export function creaArchivio(cartella: string, cestinoDiSistema?: (percorso: str
     },
     async scarta(percorso) { const p = dentro(percorso); await richiedi(); await rm(p, { force: true, maxRetries: 5 }) },
 
+    async allinea(db, manuale) {
+      await richiedi()
+      let tolti = 0, aggiunti = 0
+      for (const k of db.prepare("SELECT id, sito, cartella FROM copia WHERE stato = 'archiviata'").all() as { id: number; sito: Sito; cartella: string }[]) {
+        const d = await leggiJson<DatiCapitolo>(join(dentro(k.cartella), 'capitolo.json'))
+        if (!d || !Array.isArray(d.pagine)) { togliCopia(db, k, manuale); tolti++ }
+        // Ritagli e pagine eliminate dopo la copia stanno già in capitolo.json.
+        else if (firma(d.pagine, d.tagli ?? []) !== firmaDi(db, k.id)) registraPagine(db, k.id, k.cartella, d)
+      }
+      const note = new Set(db.prepare("SELECT cartella FROM copia WHERE stato = 'archiviata'").all().map((x) => String(x.cartella)))
+      for (const s of await readdir(radice, { withFileTypes: true })) {
+        if (!s.isDirectory() || s.name.startsWith('.')) continue
+        const j = await leggiJson<SerieArchivio>(join(radice, s.name, 'serie.json')), id = j && Array.isArray(j.collegamenti) ? serieDi(db, s.name, j) : undefined
+        if (id === undefined) continue
+        db.prepare('UPDATE serie SET cartella = coalesce(cartella, ?) WHERE id = ?').run(s.name, id)
+        for (const c of await readdir(join(radice, s.name), { withFileTypes: true })) {
+          const cartella = `${s.name}/${c.name}`
+          if (!c.isDirectory() || c.name.startsWith(PARZIALE) || note.has(cartella)) continue
+          const d = await leggiJson<DatiCapitolo>(join(radice, cartella, 'capitolo.json'))
+          if (d && await integro(join(radice, cartella), d) && transazione(db, () => rigaCopia(db, id, cartella, d))) aggiunti++
+        }
+      }
+      return { tolti, aggiunti }
+    },
+
     async ricostruisci(db) {
       await richiedi()
       const scartati: string[] = []
@@ -217,9 +238,24 @@ async function integro(cartella: string, d: DatiCapitolo): Promise<boolean> {
   return true
 }
 
-function rigaSerie(db: DatabaseSync, cartella: string, j: SerieArchivio): number {
+/** La copia torna da scaricare; il segno di lettura del capitolo resta. */
+export function togliCopia(db: DatabaseSync, k: { id: number; sito: Sito }, manuale: (sito: Sito) => boolean): void {
+  transazione(db, () => {
+    db.prepare('DELETE FROM posizione WHERE copia = ?').run(k.id); db.prepare('DELETE FROM pagina WHERE copia = ?').run(k.id)
+    db.prepare('UPDATE copia SET stato = ?, cartella = NULL WHERE id = ?').run(manuale(k.sito) ? 'da salvare a mano' : 'disponibile', k.id)
+  })
+}
+const firma = (pagine: { file: string; impronta: string }[], tagli: { pagina: number; da: number; a: number }[]) => JSON.stringify([pagine.map((p) => [p.file, p.impronta]), unisci(tagli.map(({ pagina, da, a }) => ({ pagina, da, a })))])
+const firmaDi = (db: DatabaseSync, copia: number) => firma(db.prepare('SELECT file, impronta FROM pagina WHERE copia = ? ORDER BY ordine').all(copia) as { file: string; impronta: string }[], db.prepare('SELECT p.ordine pagina, t.da, t.a FROM taglio t JOIN pagina p ON p.id = t.pagina WHERE p.copia = ?').all(copia) as { pagina: number; da: number; a: number }[])
+
+function serieDi(db: DatabaseSync, cartella: string, j: SerieArchivio): number | undefined {
   let id = db.prepare('SELECT id FROM serie WHERE cartella = ?').get(cartella)?.id as number | undefined
   for (const c of j.collegamenti) id ??= db.prepare('SELECT serie FROM collegamento WHERE sito = ? AND ref = ?').get(c.sito, c.ref)?.serie as number | undefined
+  return id
+}
+
+function rigaSerie(db: DatabaseSync, cartella: string, j: SerieArchivio): number {
+  let id = serieDi(db, cartella, j)
   if (id === undefined) id = Number(db.prepare('INSERT INTO serie (titolo, titoliAlt, cartella) VALUES (?, ?, ?)').run(j.titolo, JSON.stringify(j.titoliAlt ?? []), cartella).lastInsertRowid)
   else db.prepare('UPDATE serie SET cartella = coalesce(cartella, ?) WHERE id = ?').run(cartella, id)
   for (const n of j.nascoste ?? []) if (typeof n === 'string') db.prepare('INSERT OR IGNORE INTO immagine_nascosta (serie, impronta) VALUES (?, ?)').run(id, n)

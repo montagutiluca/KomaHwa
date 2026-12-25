@@ -17,6 +17,7 @@ import { transazione } from './db.ts'
 import { ErroreArchivio, type Archivio } from './archivio.ts'
 import type { ProveVisive } from './campioni.ts'
 import type { Coda } from './coda.ts'
+import type { Copie } from './copie.ts'
 import type { Consegna, Vista } from './consegna.ts'
 import type { Copertine } from './copertine.ts'
 import type { Fonti } from './fonti.ts'
@@ -38,6 +39,10 @@ export type Parti = {
   ora(): number; versione: string; cartellaArchivio: string
   /** Nomi con cui l'app può essere aperta, oltre a questo computer. */
   nomi: string[]
+  copie: Copie
+  riavvia?: () => void
+  /** quando è partito il motore: chi aspetta un riavvio lo vede cambiare */
+  avvio: number
   /** Se c'è, ogni richiesta deve portarlo in `x-komahwa-gettone`: altri programmi del PC restano fuori. */
   gettone?: string
   /** Password e chiavi; senza, si entra liberamente da questo computer. */
@@ -303,6 +308,15 @@ export function creaApp(p: Parti): Api {
   })
   app.delete<{ Params: { codice: string } }>('/api/campioni/:codice', { schema: { params: oggetto({ codice }) } }, async (r) => { await campioni.chiudi(r.params.codice); return { ok: true } })
 
+  // ---- Più serie insieme
+  const mancanti = (serie: number[]) => serie.map((s) => libreria.mancanti(s)), capitoliDi = (l: { capitolo: number }[]) => new Set(l.map((x) => x.capitolo)).size
+  app.post<{ Body: { serie: number[] } }>('/api/serie/mancanti', { schema: { body: oggetto({ serie: ids }) } }, async (r) => {
+    const m = mancanti(r.body.serie); return { tutti: capitoliDi(m.flat()), daLeggere: capitoliDi(m.flat().filter((x) => x.daLeggere)), serie: m.filter((x) => x.length).length }
+  })
+  app.post<{ Body: { serie: number[]; quali: 'tutti' | 'daLeggere' } }>('/api/serie/scarica', { schema: { body: oggetto({ serie: ids, quali: { enum: ['tutti', 'daLeggere'] } }) } }, async (r) => {
+    const l = mancanti(r.body.serie).flat().filter((x) => r.body.quali === 'tutti' || x.daLeggere); coda.aggiungiMolte(l.map((x) => x.copia)); avvisa('serie'); return { aggiunti: capitoliDi(l) }
+  })
+
   // ---- Capitoli e lettura
   app.get<{ Params: { id: number } }>('/api/serie/:id/lettore', { schema: conId }, async (r) => {
     const s = serieO404(r.params.id), lingue = String(s.lingue)
@@ -404,9 +418,17 @@ export function creaApp(p: Parti): Api {
   app.post('/api/novita/viste', async () => { uscite.viste(); avvisa('novita'); return { ok: true } })
 
   // ---- Impostazioni
-  const impostazioni = () => ({ ...PREDEFINITE, ...Object.fromEntries(db.prepare("SELECT chiave, valore FROM impostazione WHERE chiave LIKE 'app:%'").all().map((x) => [String(x.chiave).slice(4), JSON.parse(String(x.valore))])), versione: p.versione, archivio: p.cartellaArchivio })
+  const impostazioni = () => ({ ...PREDEFINITE, ...Object.fromEntries(db.prepare("SELECT chiave, valore FROM impostazione WHERE chiave LIKE 'app:%'").all().map((x) => [String(x.chiave).slice(4), JSON.parse(String(x.valore))])), versione: p.versione, archivio: p.cartellaArchivio, avvio: p.avvio })
   app.get('/api/impostazioni', async () => impostazioni())
   app.patch<{ Body: Partial<typeof PREDEFINITE> }>('/api/impostazioni', { schema: { body: oggetto({ scarica }, []) } }, async (r) => { for (const [k, v] of Object.entries(r.body)) db.prepare('INSERT OR REPLACE INTO impostazione VALUES (?, ?)').run('app:' + k, JSON.stringify(v)); return impostazioni() })
+
+  // ---- Copie della libreria
+  app.get('/api/copie-libreria', async () => p.copie.elenco())
+  app.post<{ Body: { nome: string } }>('/api/copie-libreria/ripristina', { schema: { body: oggetto({ nome: testo }) } }, async (r) => {
+    await p.copie.prepara(r.body.nome)
+    if (p.riavvia) setTimeout(p.riavvia, 200) // prima parte la risposta
+    return { ok: true }
+  })
 
   // ---- Interfaccia
   if (p.web) app.register(statici, { root: p.web, wildcard: false, setHeaders: (r, f) => { r.header('cache-control', f.includes(join(p.web!, 'assets')) ? 'public, max-age=31536000, immutable' : 'no-cache') } })

@@ -22,7 +22,8 @@ Follow, read and archive manga and manhwa locally: a library that remembers wher
 - **Vertical reader** with auto-scroll, configurable keys and resume from the exact spot.
 - **Cropping**: hides ads and notices, once or across the series, without touching the files unless you ask.
 - **Duplicates**: if a chapter is saved twice, it offers to keep the better copy.
-- **Plain archive**: each chapter is a folder of ordinary images, readable without KomaHwa.
+- **Plain archive**: each chapter is a folder of ordinary images, readable without KomaHwa. Chapters can also be exported as **CBZ**.
+- **Automatic copies** of the library, one a day, restored from Settings.
 - **Sites updated separately**, with a small signed file, without reinstalling the app.
 
 | Dark theme | Phone |
@@ -125,7 +126,7 @@ $env:KH_ARCHIVIO = 'D:\Manga\KomaHwa'
 | Command | What it does |
 |---|---|
 | `npm run installatore` | builds the Windows installer in `dist` |
-| `npm run nas` | copies the program to the NAS and prepares the compose file ([access from outside](docs/ACCESSO.md), in Italian) |
+| `npm run nas` | copies the program to the NAS and prepares the compose file ([NAS guide](docs/NAS.md) and [access from outside](docs/ACCESSO.md), in Italian) |
 | `npm run estensione` | builds the Chrome and Edge extension, which saves the chapter open in the browser to the NAS |
 
 ## Your data

@@ -14,6 +14,7 @@ import { creaArchivio } from './archivio.ts'
 import { CHIAVE_FONTI } from './chiave-fonti.ts'
 import { creaCoda } from './coda.ts'
 import { creaConsegna } from './consegna.ts'
+import { applicaRipristino, creaCopie, DA_ALLINEARE } from './copie.ts'
 import { creaDoppie } from './copie-doppie.ts'
 import { creaScarti } from './scarti.ts'
 import { creaCopertine } from './copertine.ts'
@@ -28,10 +29,11 @@ import { creaTagli } from './tagli.ts'
 import { creaRete, type Rete } from './rete.ts'
 
 const GIORNO = 86_400_000
-export type Opzioni = { ambiente: Ambiente; rete?: Rete; ora?: () => number; /** vedi `Parti` */ gettone?: string; /** a fine controllo, se sono usciti capitoli */ uscite?: (n: Novita[]) => void; base?: Pacchetto; chiave?: KeyObject | null; /** riceve il codice per creare la prima password */ codice?: (c: string) => void; web?: string; cestinoDiSistema?: (percorso: string) => Promise<void> }
+export type Opzioni = { ambiente: Ambiente; rete?: Rete; ora?: () => number; /** vedi `Parti` */ gettone?: string; /** a fine controllo, se sono usciti capitoli */ uscite?: (n: Novita[]) => void; base?: Pacchetto; chiave?: KeyObject | null; /** chiude e ricrea il motore, dopo il ripristino di una copia */ riavvia?: () => void; /** riceve il codice per creare la prima password */ codice?: (c: string) => void; web?: string; cestinoDiSistema?: (percorso: string) => Promise<void> }
 
 export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; importazione: Importazione; chiudi(): Promise<void> }> {
   const { dati, archivio: cartella } = o.ambiente, ora = o.ora ?? Date.now, tempo = { ora, attendi: async (ms: number) => { await attendi(ms) } }
+  applicaRipristino(dati)
   const db = apriDb(join(dati, 'komahwa.db')), archivio = creaArchivio(cartella, o.cestinoDiSistema), rete = o.rete ?? creaRete({ ...tempo, fetch, versione: pacco.version })
 
   // Il segno nell'archivio si crea solo quando la cartella viene scelta. Dopo, se manca, la cartella non è raggiungibile.
@@ -55,12 +57,17 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; im
   const qualita = creaQualita({ db, rete, sorgenti: scaricabili, ora, inPausa: (s) => coda.stato().pause.some((x) => x.sito === s), bloccata: (s, m) => coda.pausa(s, m) })
   const campioni = creaCampioni({ qualita, rete, sorgenti: scaricabili, cartella: join(dati, 'temporanei'), bloccata: (s, m) => coda.pausa(s, m) })
   await campioni.svuota(); await fonti.carica()
+  if (db.prepare('SELECT 1 FROM impostazione WHERE chiave = ?').get(DA_ALLINEARE) && await archivio.pronto()) {
+    const r = await archivio.allinea(db, fonti.manuale); db.prepare('DELETE FROM impostazione WHERE chiave = ?').run(DA_ALLINEARE)
+    console.log(`Libreria ripristinata da una copia: ${r.tolti} capitoli senza più i file, ${r.aggiunti} ritrovati nell'archivio`)
+  }
   const informazioni = creaInformazioni({ db, libreria, sorgenti, coda, ora }), aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda, informazioni }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
   const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ aggiorna, db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
   await consegna.svuota()
   const lettura = creaLettura({ db, ora }), importazione = creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, copie: join(dati, 'copie'), file: join(dati, 'importazione.json'), cambiata: () => api?.avvisa('serie') })
+  const copie = creaCopie({ db, dati, ora })
   api = creaApp({
-    db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), scarti: creaScarti({ db, archivio, coda, ora, manuale: fonti.manuale }), copertine, consegna, importazione,
+    copie, ...(o.riavvia && { riavvia: o.riavvia }), avvio: Date.now(), db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), scarti: creaScarti({ db, archivio, coda, ora, manuale: fonti.manuale }), copertine, consegna, importazione,
     aggiorna, informazioni, uscite, ora, versione: pacco.version, cartellaArchivio: cartella, nomi: o.ambiente.nomi ?? [], ...(o.ambiente.proxy && { proxy: o.ambiente.proxy }), ...(o.ambiente.nomeHttps && { nomeHttps: o.ambiente.nomeHttps }), ...(o.ambiente.password && { accesso: creaAccesso({ file: join(dati, 'accesso.json'), ora, codice: o.codice ?? ((c) => console.log(`Primo accesso. Codice per creare la password: ${c}`)) }) }), ...(o.web && { web: o.web }), ...(o.gettone && { gettone: o.gettone }),
   })
   await api.app.ready()
@@ -69,6 +76,8 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; im
     WHERE k.stato = 'archiviata' AND NOT EXISTS (SELECT 1 FROM qualita q WHERE q.serie = c.serie AND q.sito = k.sito AND q.lingua = k.lingua)`).all()) valuta(Number(x.serie), x.lingua as Lingua)
   coda.avvia(); uscite.avvia(); importazione.avvia()
   const svuota = () => void archivio.svuotaCestino(ora() - 30 * GIORNO).catch((e) => console.error('Cestino:', e)), giro = setInterval(svuota, GIORNO)
-  giro.unref(); svuota()
-  return { app: api.app, importazione, async chiudi() { chiuso = true; clearInterval(giro); await api!.app.close(); await Promise.all([uscite.ferma(), coda.ferma(), importazione.ferma()]); await campioni.svuota().catch(() => {}); db.close() } }
+  // Ogni ora, così la copia arriva anche se il computer dormiva a mezzanotte.
+  const copia = () => copie.oggi().catch((e) => { if (!chiuso) console.error('Copia della libreria:', e) }), ore = setInterval(copia, GIORNO / 24), prima = copia()
+  giro.unref(); ore.unref(); svuota()
+  return { app: api.app, importazione, async chiudi() { chiuso = true; clearInterval(giro); clearInterval(ore); await api!.app.close(); await Promise.all([uscite.ferma(), coda.ferma(), importazione.ferma(), prima]); await campioni.svuota().catch(() => {}); db.close() } }
 }

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Sito } from '../comune/tipi.ts'
-import type { Archivio } from './archivio.ts'
+import { togliCopia, type Archivio } from './archivio.ts'
 import type { Coda } from './coda.ts'
 import { transazione } from './db.ts'
 
@@ -20,8 +20,7 @@ export function creaScarti({ db, archivio, coda, ora, manuale }: { db: DatabaseS
         await archivio.cestina(k.cartella) // prima i file: se non si spostano, la copia resta com'era
         transazione(db, () => {
           r.byte += Number(db.prepare('SELECT coalesce(sum(byte), 0) n FROM pagina WHERE copia = ?').get(k.id)!.n)
-          db.prepare('DELETE FROM posizione WHERE copia = ?').run(k.id); db.prepare('DELETE FROM pagina WHERE copia = ?').run(k.id)
-          db.prepare('UPDATE copia SET stato = ?, cartella = NULL WHERE id = ?').run(manuale(k.sito) ? 'da salvare a mano' : 'disponibile', k.id)
+          togliCopia(db, k, manuale)
         })
         r.tolte++
       } catch (e) { r.errori.push(`Capitolo ${k.numero}: ${e instanceof Error ? e.message : e}`) }

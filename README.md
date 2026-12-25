@@ -20,7 +20,8 @@ Segue, legge e archivia manga e manhwa in locale: una libreria con il punto a cu
 - **Lettore verticale** con scorrimento automatico, tasti configurabili e ripresa dal punto esatto.
 - **Ritaglio**: nasconde annunci e avvisi, in un punto o in tutta la serie, senza toccare i file se non lo chiedi.
 - **Doppioni**: se un capitolo è salvato due volte, propone di tenere la copia migliore.
-- **Archivio semplice**: ogni capitolo è una cartella di normali immagini, leggibile anche senza KomaHwa.
+- **Archivio semplice**: ogni capitolo è una cartella di normali immagini, leggibile anche senza KomaHwa. I capitoli si esportano anche in **CBZ**.
+- **Copie automatiche** della libreria, una al giorno, con ripristino dalle Impostazioni.
 - **Siti aggiornabili a parte**, con un piccolo file firmato, senza reinstallare l'app.
 
 | Tema scuro | Telefono |
@@ -123,7 +124,7 @@ $env:KH_ARCHIVIO = 'D:\Manga\KomaHwa'
 | Comando | Cosa fa |
 |---|---|
 | `npm run installatore` | crea l'installatore per Windows in `dist` |
-| `npm run nas` | copia il programma sul NAS e prepara il compose ([accesso da fuori](docs/ACCESSO.md)) |
+| `npm run nas` | copia il programma sul NAS e prepara il compose ([guida per il NAS](docs/NAS.md), [accesso da fuori](docs/ACCESSO.md)) |
 | `npm run estensione` | prepara l'estensione per Chrome ed Edge, che salva sul NAS il capitolo aperto nel browser |
 
 ## I tuoi dati

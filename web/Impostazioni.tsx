@@ -5,6 +5,7 @@ import { PannelloAccesso } from './Accesso.tsx'
 import { app } from './app.ts'
 import { chiama, useDati, type Impostazioni as Dati, type StatoFonti } from './api.ts'
 import { A, Errore, Ic, Ossa, SCARICA, useAvviso, useAzione } from './base.tsx'
+import { CopieLibreria } from './Copie.tsx'
 import { applicaTema, temaScelto, type Tema } from './tema.ts'
 
 const Opz = ({ titolo, testo, children }: { titolo: string; testo: ReactNode; children?: ReactNode }) => <div className="opz"><div><b style={{ fontWeight: 600 }}>{titolo}</b><div className="sec" style={{ overflowWrap: 'anywhere' }}>{testo}</div></div>{children ?? <span />}</div>
@@ -27,7 +28,8 @@ export function Impostazioni() {
   return <><h1 style={{ marginBottom: 16 }}>Impostazioni</h1>
     <section className="pannello"><h2>Archivio</h2><Opz titolo="Cartella" testo={d.archivio}>{app && <span className="fila" style={{ justifyContent: 'flex-end' }}><button className="b bordo" disabled={attesa} onClick={() => void fai(() => app!.apriCartella())}><Ic n="cartella" />Apri</button><button className="b" disabled={attesa} onClick={() => void fai(async () => { const no = await app!.cambiaCartella(); if (no) throw new Error(no) })}>Cambia</button></span>}</Opz>
       <Opz titolo="Nuove serie" testo="Cosa proporre quando ne aggiungi una."><select aria-label="Nuove serie" value={d.scarica} onChange={(e) => void fai(async () => { await chiama('PATCH', '/api/impostazioni', { scarica: e.target.value as ModoScarica }); await rileggi() })}>{Object.entries(SCARICA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Opz>
-      <Opz titolo="Importa da Kenmei" testo="Serie, avanzamento e voti dal file .csv esportato da Kenmei."><span className="fila" style={{ justifyContent: 'flex-end' }}><A className="b bordo" href="/importa">Importa</A></span></Opz></section>
+      <Opz titolo="Importa da Kenmei" testo="Serie, avanzamento e voti dal file .csv esportato da Kenmei."><span className="fila" style={{ justifyContent: 'flex-end' }}><A className="b bordo" href="/importa">Importa</A></span></Opz>
+      <CopieLibreria avvio={d.avvio} /></section>
     <section className="pannello"><h2>Aspetto</h2><Opz titolo="Tema" testo="Il lettore resta sempre scuro."><select aria-label="Tema" value={tema} onChange={(e) => { const t = e.target.value as Tema; setTema(t); applicaTema(t) }}><option value="sistema">Come il sistema</option><option value="chiaro">Chiaro</option><option value="scuro">Scuro</option></select></Opz></section>
     {app ? <App app={app} /> : <PannelloAccesso />}
     {f && <section className="pannello"><h2>Fonti</h2>

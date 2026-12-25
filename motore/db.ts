@@ -60,6 +60,9 @@ CREATE UNIQUE INDEX collegamento_sito ON collegamento (serie, sito)`,
 'ALTER TABLE collegamento ADD COLUMN copertina TEXT',
 ]
 
+/** La struttura che questo programma conosce. */
+export const VERSIONE = MIGRAZIONI.length
+
 export function apriDb(file: string): DatabaseSync {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
   const db = new DatabaseSync(file, { timeout: 5000 })

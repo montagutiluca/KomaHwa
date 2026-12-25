@@ -2,14 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Sito } from '../comune/tipi.ts'
 import { chiama, useDati, type Scheda, type StatoFonti } from './api.ts'
-import { Errore, Finestra, Ic, useAvviso, useAzione } from './base.tsx'
+import { app } from './app.ts'
+import { ApriSito, Errore, Finestra, Ic, useAvviso, useAzione } from './base.tsx'
 import { nomeTag } from './testi.ts'
 
 type Fonti = StatoFonti['fonti']
 export const useFonti = (): Fonti => useDati<StatoFonti>('/api/fonti', ['fonti']).dati?.fonti ?? []
 
-/** Le icone delle fonti; chi non ne ha una mostra le iniziali. */
-export const IconeFonti = ({ siti, fonti }: { siti: Sito[]; fonti: Fonti }) => <ul className="fonti-r" aria-label="Fonti">{siti.map((x) => { const f = fonti.find((y) => y.id === x), nome = f?.nome ?? x; return <li key={x} title={nome}>{f?.logo ? <img src={f.logo} alt={nome} width={20} height={20} /> : <><i aria-hidden="true">{nome.split(' ').map((p) => p[0]).join('').slice(0, 2)}</i><span className="sr">{nome}</span></>}</li> })}</ul>
+/** Le icone delle fonti; chi non ne ha una mostra le iniziali. Con gli indirizzi, ognuna apre la serie sul suo sito. */
+export const IconeFonti = ({ siti, fonti, indirizzi, serie }: { siti: Sito[]; fonti: Fonti; indirizzi?: Record<Sito, string | null>; /** il titolo, per chi ascolta la pagina */ serie?: string }) => <ul className={`fonti-r ${indirizzi ? 'apre' : ''}`} aria-label="Fonti">{siti.map((x) => {
+  const f = fonti.find((y) => y.id === x), nome = f?.nome ?? x, u = indirizzi?.[x], porta = u?.startsWith('https://') ? u : undefined
+  const icona = f?.logo ? <img src={f.logo} alt={porta ? '' : nome} width={20} height={20} /> : <><i aria-hidden="true">{nome.split(' ').map((p) => p[0]).join('').slice(0, 2)}</i>{!porta && <span className="sr">{nome}</span>}</>, p = { href: porta, title: `Apri su ${nome}`, 'aria-label': `Apri ${serie ?? 'la serie'} su ${nome}, in un’altra ${app && f?.modo === 'mano' ? 'finestra' : 'scheda'}` }
+  return <li key={x} title={porta ? undefined : nome}>{!porta ? icona : f?.modo === 'mano' ? <ApriSito sito={x} {...p} href={porta}>{icona}</ApriSito> : <a target="_blank" rel="noreferrer noopener" {...p}>{icona}</a>}</li>
+})}</ul>
 
 /** La "i" accanto al titolo: apre l'elenco dei nomi. */
 export function BottoneNomi({ s }: { s: { id: number; titolo: string; titoliAlt: string[] } }) {

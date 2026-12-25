@@ -10,6 +10,8 @@ import type { Sorgente } from '../fonti/tipi.ts'
 export type StatoCoda = { /** pausa generale scelta dalla persona */ sospesa: boolean; ferma: 'spazio' | 'archivio' | null; pause: { sito: Sito; motivo: string }[] }
 export interface Coda {
   aggiungi(copia: number): void
+  /** Molti capitoli insieme, nell'ordine dato. Restituisce quanti sono entrati. */
+  aggiungiMolte(copie: number[]): number
   riprova(copia: number): void
   pausa(sito: Sito, motivo: string): void
   riprendi(sito: Sito): void
@@ -49,6 +51,11 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
     return db.prepare(`SELECT k.id copia, k.ref, k.indirizzo, k.gruppo, k.lingua, c.numero, c.titolo titoloCap, c.uscitoIl, c.serie, q.tentativi
       FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo
       WHERE k.sito = ? AND k.stato = 'in coda' AND q.prossimo <= ? ORDER BY q.aggiuntaIl, c.serie, c.ordine LIMIT 1`).get(sito, o.ora()) as Lavoro | undefined
+  }
+
+  function accoda(copia: number): boolean {
+    if (!db.prepare("UPDATE copia SET stato = 'in coda' WHERE id = ? AND accesso = 'libero' AND stato IN ('disponibile', 'errore')").run(copia).changes) return false
+    db.prepare('INSERT OR REPLACE INTO coda (copia, aggiuntaIl) VALUES (?, ?)').run(copia, o.ora()); return true
   }
 
   function giro() {
@@ -112,11 +119,11 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
   }
 
   const coda: Coda = {
-    aggiungi(copia) {
-      const r = db.prepare("UPDATE copia SET stato = 'in coda' WHERE id = ? AND accesso = 'libero' AND stato IN ('disponibile', 'errore')").run(copia)
-      if (!r.changes) return
-      db.prepare('INSERT OR REPLACE INTO coda (copia, aggiuntaIl) VALUES (?, ?)').run(copia, o.ora())
-      o.cambiata?.(copia); giro()
+    aggiungi(copia) { if (accoda(copia)) { o.cambiata?.(copia); giro() } },
+    aggiungiMolte(copie) {
+      const n = transazione(db, () => copie.filter(accoda).length)
+      if (n) { o.cambiata?.(); giro() }
+      return n
     },
     togli(copia) {
       db.prepare("UPDATE copia SET stato = 'disponibile' WHERE id = ? AND stato IN ('in coda', 'in corso', 'errore')").run(copia)

@@ -21,7 +21,7 @@ export type StatoDownload = {
 }
 export type StatoFonti = { versione: string; origine: 'app' | 'pacchetto'; precedente?: string; fonti: { id: Sito; nome: string; modo: 'auto' | 'mano'; inizio?: string; domini?: string[]; logo?: string; pausa?: string; segue?: true }[] }
 export type StatoAccesso = { attivo: boolean; impostata: boolean; dentro: boolean }
-export type Impostazioni = { scarica: ModoScarica; versione: string; archivio: string }
+export type Impostazioni = { scarica: ModoScarica; versione: string; archivio: string; /** cambia a ogni partenza del motore */ avvio: number }
 
 export async function chiama<T = unknown>(metodo: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, corpo?: unknown, testate: Record<string, string> = {}): Promise<T> {
   const file = corpo instanceof Blob

@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
-import type { RigaLibreria, StatoLettura } from '../motore/libreria.ts'
+import type { ModoScarica, RigaLibreria, StatoLettura } from '../motore/libreria.ts'
 import { Aggiungi } from './Aggiungi.tsx'
 import { ImportazioneAperta } from './Importa.tsx'
 import { chiama, useDati, type StatoFonti } from './api.ts'
-import { A, Copertina, Errore, Ic, Marchio, Ossa, quando, useAvviso, useAzione, vai } from './base.tsx'
+import { ScaricaMancanti } from './ScaricaMancanti.tsx'
+import { A, Copertina, Errore, Ic, Marchio, Ossa, quando, SCARICA, useAvviso, useAzione, vai } from './base.tsx'
 import { BottoneNomi, IconeFonti } from './Nomi.tsx'
 import { filtra, inIndirizzo, ORDINI, SENZA_SORGENTE, STATI, votoScritto, VUOTO, type Filtro } from './filtri.ts'
 
@@ -16,7 +17,7 @@ const Azione = ({ s }: { s: RigaLibreria }) => {
 
 export function Libreria({ filtro }: { filtro: Filtro }) {
   const { dati, errore, rileggi } = useDati<RigaLibreria[]>('/api/serie', ['serie', 'coda']), { dati: fonti } = useDati<StatoFonti>('/api/fonti', ['fonti'])
-  const [aggiungi, setAggiungi] = useState(false), [scegli, setScegli] = useState(false), [scelti, setScelti] = useState<Set<number>>(new Set()), ultimo = useRef<number | null>(null)
+  const [aggiungi, setAggiungi] = useState(false), [scegli, setScegli] = useState(false), [scelti, setScelti] = useState<Set<number>>(new Set()), ultimo = useRef<number | null>(null), [mancanti, setMancanti] = useState<number[] | null>(null)
   const avviso = useAvviso(), { attesa, fai } = useAzione(), chiave = JSON.stringify(filtro)
   const righe = useMemo(() => dati ? filtra(dati, filtro) : [], [dati, chiave]) // eslint: chiave riassume il filtro
   const nomi = new Map(fonti?.fonti.map((f) => [f.id, f.nome])), nome = (x: string) => nomi.get(x) ?? x
@@ -31,6 +32,10 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
   const stato = (nuovo: StatoLettura) => fai(async () => {
     const prima = visibili.map((r) => [r.id, r.stato] as const); await Promise.all(prima.map(([id]) => chiama('PATCH', `/api/serie/${id}`, { stato: nuovo }))); esci()
     avviso(`${prima.length === 1 ? 'Una serie spostata' : `${prima.length} serie spostate`} in "${STATI[nuovo]}".`, { annulla: () => void fai(() => Promise.all(prima.map(([id, stato]) => chiama('PATCH', `/api/serie/${id}`, { stato })))) })
+  })
+  const modalita = (nuova: ModoScarica) => fai(async () => {
+    const prima = visibili.filter((r) => r.scarica !== nuova).map((r) => [r.id, r.scarica] as const); await Promise.all(prima.map(([id]) => chiama('PATCH', `/api/serie/${id}`, { scarica: nuova }))); esci()
+    avviso(prima.length ? `${prima.length === 1 ? 'Una serie' : `${prima.length} serie`}: ${SCARICA[nuova].toLowerCase()}.` : `Già così: ${SCARICA[nuova].toLowerCase()}.`, prima.length ? { annulla: () => void fai(() => Promise.all(prima.map(([id, scarica]) => chiama('PATCH', `/api/serie/${id}`, { scarica })))) } : {})
   })
   const aggiorna = () => fai(async () => {
     const e = await Promise.all(visibili.map((r) => chiama<{ nuovi: number; errori: unknown[] }>('POST', `/api/serie/${r.id}/aggiorna`))); esci()
@@ -56,12 +61,15 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
     {!dati ? !errore && <Ossa /> : !righe.length ? <div className="vuoto"><h2>Nessuna serie trovata</h2><p>Prova con un altro titolo, anche alternativo, o togli i filtri.</p><button className="b bordo" onClick={() => vai('/' + inIndirizzo({ ...VUOTO, stato: 'tutte', griglia: filtro.griglia }), true)}>Mostra tutte le serie</button></div>
       : filtro.griglia ? <ul className="griglia">{righe.map((s) => <li key={s.id}><A href={`/serie/${s.id}`}><span className="cop"><Copertina s={s} /></span><span className="tit">{s.titolo}</span></A><div className="sec"><Avanzamento s={s} /></div><Koma s={s} /></li>)}</ul>
       : <div className={`elenco ${scegli ? 'scegliendo' : ''}`}><ul>{righe.map((s) => <li key={s.id} className={`riga ${scelti.has(s.id) ? 'scelta' : ''}`}>{casella(s)}<A className="cop" href={`/serie/${s.id}`} tabIndex={-1} aria-hidden="true"><Copertina s={s} /></A>
-        <div className="testi-r"><div className="tit-r"><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}<div className="fonti-q">{s.siti.length > 0 ? <IconeFonti siti={s.siti} fonti={fonti?.fonti ?? []} /> : <span className="sec">Senza sorgente</span>}{s.uscitoIl !== undefined && <span className="sec">Uscito {quando(s.uscitoIl)}</span>}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${votoScritto(s.voto)}`}><Ic n="stella" />{votoScritto(s.voto)}</span>}</div>
+        <div className="testi-r"><div className="tit-r"><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}<div className="fonti-q">{s.siti.length > 0 ? <IconeFonti siti={s.siti} fonti={fonti?.fonti ?? []} indirizzi={s.indirizzi} serie={s.titolo} /> : <span className="sec">Senza sorgente</span>}{s.uscitoIl !== undefined && <span className="sec">Uscito {quando(s.uscitoIl)}</span>}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${votoScritto(s.voto)}`}><Ic n="stella" />{votoScritto(s.voto)}</span>}</div>
         <div className="cap"><Avanzamento s={s} /><Koma s={s} /></div><Azione s={s} /></li>)}</ul></div>}
-    {visibili.length > 0 && <div className="barra-scelta" role="toolbar" aria-label="Azioni sulle serie scelte"><b>{visibili.length} {visibili.length === 1 ? 'scelta' : 'scelte'}</b>
-      <button className="b" disabled={attesa} aria-label="Cerca nuovi capitoli" onClick={aggiorna}><Ic n="riprova" /><span>Cerca nuovi capitoli</span></button>
+    {visibili.length > 0 && <div className="barra-scelta serie-scelte" role="toolbar" aria-label="Azioni sulle serie scelte"><b>{visibili.length} {visibili.length === 1 ? 'scelta' : 'scelte'}</b>
+      <button className="b" disabled={attesa} aria-label="Cerca nuovi capitoli" onClick={aggiorna}><Ic n="riprova" /><span>Cerca nuovi</span></button>
+      <button className="b" disabled={attesa} aria-label="Scarica i capitoli mancanti" onClick={() => setMancanti(visibili.map((r) => r.id))}><Ic n="scarica" /><span>Scarica i mancanti</span></button>
       <select aria-label="Sposta in" value="" disabled={attesa} onChange={(e) => void stato(e.target.value as StatoLettura)}><option value="" disabled>Sposta in…</option>{Object.entries(STATI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      <select aria-label="Modalità di download" value="" disabled={attesa} onChange={(e) => void modalita(e.target.value as ModoScarica)}><option value="" disabled>Modalità…</option>{Object.entries(SCARICA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <button className="b solo" aria-label="Annulla la selezione" onClick={esci}><Ic n="chiudi" /></button></div>}
+    {mancanti && <ScaricaMancanti serie={mancanti} chiudi={(fatto) => { setMancanti(null); if (fatto) esci() }} />}
     {aggiungi && <Aggiungi chiudi={() => setAggiungi(false)} />}
   </>
 }
