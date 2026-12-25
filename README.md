@@ -14,13 +14,16 @@ Segue, legge e archivia manga e manhwa in locale: una libreria con il punto a cu
 ## Cosa fa
 
 - **Libreria** con stato, voto, note ed etichette, capitoli da leggere in evidenza, tema chiaro e scuro.
+- **Importazione da Kenmei**: dal file CSV cerca le serie su tutti i siti, in sottofondo, e ti fa confermare quelle dubbie.
+- **Ricerca con gli altri nomi**: trova una serie anche dove ha un titolo diverso. Titolo e copertina li scegli tu.
+- **Azioni su più serie**: cambia stato e modalità di download o scarica tutti i capitoli mancanti.
 - **Più sorgenti per la stessa serie**: se a un sito manca un capitolo, lo cerca negli altri.
 - **Confronto della qualità** fra i siti, con un punteggio e con le stesse scene affiancate.
 - **Uscite controllate ogni 3 ore**, con download automatico e una notifica di Windows.
 - **Lettore verticale** con scorrimento automatico, tasti configurabili e ripresa dal punto esatto.
 - **Ritaglio**: nasconde annunci e avvisi, in un punto o in tutta la serie, senza toccare i file se non lo chiedi.
 - **Doppioni**: se un capitolo è salvato due volte, propone di tenere la copia migliore.
-- **Archivio semplice**: ogni capitolo è una cartella di normali immagini, leggibile anche senza KomaHwa. I capitoli si esportano anche in **CBZ**.
+- **Archivio semplice**: ogni capitolo è una cartella di normali immagini, leggibile anche senza KomaHwa. L'elenco mostra da quale sito arriva la copia e se è stata ritagliata. I capitoli si esportano anche in **CBZ**.
 - **Copie automatiche** della libreria, una al giorno, con ripristino dalle Impostazioni.
 - **Siti aggiornabili a parte**, con un piccolo file firmato, senza reinstallare l'app.
 
@@ -38,13 +41,17 @@ Al primo avvio scegli la cartella dove tenere i capitoli. Meglio un disco con mo
 
 ### 2. Aggiungere una serie
 
-Premi **Aggiungi manga**, scrivi il titolo (meglio in inglese) o incolla l'indirizzo della serie. Se compare su più siti, spuntali tutti. Poi scegli la lingua e cosa scaricare: solo i capitoli nuovi, tutti, oppure niente.
+Premi **Aggiungi manga**, scrivi il titolo (meglio in inglese) o incolla l'indirizzo della serie. Se compare su più siti, spuntali tutti. Poi scegli la lingua e cosa scaricare: solo i capitoli nuovi, tutti, oppure niente. Una serie nuova è "Da leggere" e passa a "In lettura" da metà del primo capitolo che leggi.
 
 ![Ricerca di una serie su più siti](docs/screenshots/aggiungi.webp)
 
+Hai già una lista su Kenmei? Esportala in CSV e aprila da **Impostazioni > Archivio**: arrivano stato, voto e capitolo letto.
+
+![Serie di un file Kenmei da confermare](docs/screenshots/importa.webp)
+
 ### 3. Siti da salvare a mano
 
-Alcuni siti si salvano solo a mano, un capitolo alla volta: apri il sito dalla finestra di KomaHwa, premi **Aggiungi alla libreria** e, dentro un capitolo, **Salva capitolo**. Se il sito chiede una verifica, la superi tu.
+Alcuni siti si salvano solo a mano, un capitolo alla volta: apri il sito dalla finestra di KomaHwa, premi **Aggiungi alla libreria** e, dentro un capitolo, **Salva capitolo**. Su StoneScape e Tappytoon il pulsante è **Scorri e salva**. Se il sito chiede una verifica, la superi tu.
 
 ![Finestra di un sito da salvare a mano](docs/screenshots/sito-a-mano.webp)
 
@@ -56,7 +63,17 @@ Alcuni siti si salvano solo a mano, un capitolo alla volta: apri il sito dalla f
 |---|---|
 | ![Menu delle sorgenti](docs/screenshots/sorgenti.webp) | ![Confronto delle immagini](docs/screenshots/confronto.webp) |
 
-### 5. Leggere e ritagliare
+### 5. Gestire serie e capitoli
+
+- Nella libreria **Seleziona** agisce su più serie insieme. Le icone sotto il titolo aprono la serie sul sito.
+- Nella pagina della serie cerchi un capitolo per numero e ne spunti quanti vuoi: letti, da leggere, **Scarica**, **Esporta** in CBZ, oppure **Scarta** se non ti interessano.
+- La lente sulla copertina affianca quelle dei vari siti.
+
+| Più serie insieme | Capitoli |
+|---|---|
+| ![Azioni su più serie](docs/screenshots/azioni.webp) | ![Elenco dei capitoli](docs/screenshots/capitoli.webp) |
+
+### 6. Leggere e ritagliare
 
 Un clic sulla pagina mostra o nasconde i comandi. Il capitolo diventa letto quando arrivi in fondo. Con **Ritaglia** scegli una fascia e la nascondi, oppure la elimini dal file: l'originale va nel Cestino.
 
@@ -72,7 +89,7 @@ Un clic sulla pagina mostra o nasconde i comandi. Il capitolo diventa letto quan
 | `←` `→` | Capitolo precedente o seguente | `+` `−` | Pagine più larghe o più strette |
 | `R` | Ritaglia | `Ctrl` `K` | Cerca nella libreria |
 
-### 6. Novità e download
+### 7. Novità e download
 
 **Novità** elenca i capitoli usciti giorno per giorno. **Download** mostra cosa sta arrivando, cosa è da sistemare e lo spazio rimasto.
 

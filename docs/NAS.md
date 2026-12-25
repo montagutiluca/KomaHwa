@@ -33,14 +33,16 @@ Sul telefono apri lo stesso indirizzo e, dal menu del browser, aggiungilo alla s
 | Cartella sul NAS | Contenuto |
 |---|---|
 | `Container/komahwa/app` | il programma, sostituito a ogni aggiornamento |
-| `Container/komahwa/dati` | libreria, password, copertine e, in `copie`, le copie della libreria |
-| `Container/komahwa/archivio`, o quella di `KH_ARCHIVIO_NAS` | i capitoli, una cartella ciascuno |
+| `Container/komahwa/dati` | libreria, password, copertine e, in `copie`, le copie della libreria; `importazione.json` è la lista di Kenmei ancora da confermare |
+| `Container/komahwa/archivio`, o quella di `KH_ARCHIVIO_NAS` | i capitoli, una cartella ciascuno; quello che elimini resta 30 giorni in `.cestino` |
 
 ## Aggiornare
 
 1. Sul PC scarica la nuova versione (`git pull`), poi `npm ci` e `npm run nas`. Dati e archivio non si toccano.
 2. In Container Station riavvia **solo** il contenitore `komahwa`.
 3. Ricarica la pagina con Ctrl+F5.
+
+Il primo avvio dopo un aggiornamento può durare qualche minuto in più, se la libreria va adattata: aspetta prima di riavviare di nuovo.
 
 Il compose va incollato di nuovo solo se hai cambiato `.env` o se lo dicono le note della versione.
 

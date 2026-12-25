@@ -1,4 +1,4 @@
-KOMAHWA 1.2
+KOMAHWA 1.3
 Segue, legge e archivia manga e manhwa sul tuo PC.
 Serve Windows 10 o 11 a 64 bit.
 
@@ -6,13 +6,24 @@ Le istruzioni complete, con le immagini, sono in
 "KomaHwa, guida all'uso.pdf".
 
 
-SE HAI GIÀ LA 1.0 O LA 1.1
+SE HAI GIÀ UNA VERSIONE PRECEDENTE
 
-Apri KomaHwa-1.2.0-installa.exe sopra la versione che hai: se
+Apri KomaHwa-1.3.0-installa.exe sopra la versione che hai: se
 KomaHwa è aperto si chiude da solo. Libreria, voti, punto di lettura
 e capitoli restano.
 
-Cosa cambia:
+Cosa cambia nella 1.3:
+- La libreria si copia da sola una volta al giorno: per tornare
+  indietro, Impostazioni, Archivio, Copie della libreria.
+- I capitoli archiviati si esportano in CBZ, da aprire con altri
+  lettori di fumetti.
+- Con "Seleziona" cambi stato e modalità di più serie insieme, o
+  scarichi tutti i capitoli che mancano.
+- Le icone dei siti nella libreria aprono la pagina della serie.
+- Nell'elenco dei capitoli vedi da che sito arriva ogni copia e, con
+  le forbici, se l'hai ritagliata.
+
+Cosa era cambiato nella 1.2:
 - Tre siti in più: Tapas, automatico; Webtoon e Tappytoon, dove
   ricerca e nuovi capitoli sono automatici ma il capitolo si salva
   a mano.
@@ -32,7 +43,7 @@ Cosa cambia:
 
 INSTALLARE
 
-1. Apri KomaHwa-1.2.0-installa.exe.
+1. Apri KomaHwa-1.3.0-installa.exe.
 2. Windows può mostrare "PC protetto da Windows", perché il programma
    non ha una firma a pagamento. Se il file ti è arrivato direttamente
    da chi conosci, premi "Ulteriori informazioni" e poi "Esegui comunque".

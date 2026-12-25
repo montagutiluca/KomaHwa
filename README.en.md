@@ -16,13 +16,16 @@ Follow, read and archive manga and manhwa locally: a library that remembers wher
 ## Features
 
 - **Library** with status, rating, notes and tags, unread chapters at a glance, light and dark theme.
+- **Import from Kenmei**: from the CSV file it looks for the series on every site, in the background, and asks you to confirm the uncertain ones.
+- **Search by alternative names**: finds a series even where it has a different title. You choose the title and the cover.
+- **Actions on several series**: change status and download mode, or download every missing chapter.
 - **Several sources for one series**: if a site lacks a chapter, KomaHwa looks for it on the others.
 - **Quality comparison** between sites, with a score and with the same scenes side by side.
 - **New chapters checked every 3 hours**, with automatic download and a Windows notification.
 - **Vertical reader** with auto-scroll, configurable keys and resume from the exact spot.
 - **Cropping**: hides ads and notices, once or across the series, without touching the files unless you ask.
 - **Duplicates**: if a chapter is saved twice, it offers to keep the better copy.
-- **Plain archive**: each chapter is a folder of ordinary images, readable without KomaHwa. Chapters can also be exported as **CBZ**.
+- **Plain archive**: each chapter is a folder of ordinary images, readable without KomaHwa. The list shows which site a copy came from and whether it was cropped. Chapters can also be exported as **CBZ**.
 - **Automatic copies** of the library, one a day, restored from Settings.
 - **Sites updated separately**, with a small signed file, without reinstalling the app.
 
@@ -40,13 +43,17 @@ On first start, choose the folder for your chapters. Pick a disk with plenty of 
 
 ### 2. Add a series
 
-Press **Aggiungi manga** (add manga), type the title, preferably in English, or paste the address of the series. If it appears on several sites, tick them all. Then choose the language and what to download: new chapters only (**Scarica solo i nuovi**), everything (**Scarica tutto**), or nothing (**Avvisa soltanto**).
+Press **Aggiungi manga** (add manga), type the title, preferably in English, or paste the address of the series. If it appears on several sites, tick them all. Then choose the language and what to download: new chapters only (**Scarica solo i nuovi**), everything (**Scarica tutto**), or nothing (**Avvisa soltanto**). A new series is **Da leggere** (to read) and moves to **In lettura** (reading) halfway through the first chapter you read.
 
 ![Searching for a series on several sites](docs/screenshots/aggiungi.webp)
 
+Already have a list on Kenmei? Export it as CSV and open it from **Impostazioni > Archivio** (Settings > Archive): status, rating and last chapter read come along.
+
+![Series from a Kenmei file, to be confirmed](docs/screenshots/importa.webp)
+
 ### 3. Sites saved by hand
 
-Some sites are saved only by hand, one chapter at a time: open the site from the KomaHwa window, press **Aggiungi alla libreria** (add to library) and, inside a chapter, **Salva capitolo** (save chapter). If the site asks for a check, you complete it yourself.
+Some sites are saved only by hand, one chapter at a time: open the site from the KomaHwa window, press **Aggiungi alla libreria** (add to library) and, inside a chapter, **Salva capitolo** (save chapter). On StoneScape and Tappytoon the button is **Scorri e salva** (scroll and save). If the site asks for a check, you complete it yourself.
 
 ![Window of a site saved by hand](docs/screenshots/sito-a-mano.webp)
 
@@ -58,7 +65,17 @@ Some sites are saved only by hand, one chapter at a time: open the site from the
 |---|---|
 | ![Source menu](docs/screenshots/sorgenti.webp) | ![Image comparison](docs/screenshots/confronto.webp) |
 
-### 5. Read and crop
+### 5. Manage series and chapters
+
+- In the library, **Seleziona** (select) acts on several series at once. The icons under the title open the series on that site.
+- On the series page you find a chapter by number and tick as many as you like: read, unread, **Scarica** (download), **Esporta** (export as CBZ), or **Scarta** (discard) if you do not want them.
+- The magnifier on the cover shows the covers of all sites side by side.
+
+| Several series at once | Chapters |
+|---|---|
+| ![Actions on several series](docs/screenshots/azioni.webp) | ![Chapter list](docs/screenshots/capitoli.webp) |
+
+### 6. Read and crop
 
 Click the page to show or hide the controls. A chapter is marked as read when you reach the end. With **Ritaglia** (crop) you select a strip and hide it (**Nascondi**) or remove it from the file (**Elimina dal file**): the original goes to the Recycle Bin.
 
@@ -74,7 +91,7 @@ Click the page to show or hide the controls. A chapter is marked as read when yo
 | `←` `→` | Previous or next chapter | `+` `−` | Wider or narrower pages |
 | `R` | Crop | `Ctrl` `K` | Search the library |
 
-### 6. News and downloads
+### 7. News and downloads
 
 **Novità** lists new chapters day by day. **Download** shows what is arriving, what needs attention and the space left.
 
