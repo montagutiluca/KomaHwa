@@ -4,7 +4,7 @@ import type { Sito } from '../comune/tipi.ts'
 
 export { ErroreSorgente }
 
-export type Limiti = { domini: string[]; massimo?: number; /** fila a parte e più svelta: solo per le copertine degli elenchi */ miniatura?: boolean; /** passa davanti a chi aspetta sullo stesso sito: per le copertine, che la persona sta guardando */ prima?: boolean; /** `POST` senza corpo, per gli elenchi che lo richiedono */ metodo?: 'GET' | 'POST' }
+export type Limiti = { domini: string[]; massimo?: number; /** millisecondi dalla richiesta prima, se il sito vuole più calma: mai meno di `PAUSA` */ pausa?: number; /** fila a parte e più svelta: solo per le copertine degli elenchi */ miniatura?: boolean; /** passa davanti a chi aspetta sullo stesso sito: per le copertine, che la persona sta guardando */ prima?: boolean; /** `POST` senza corpo, per gli elenchi che lo richiedono */ metodo?: 'GET' | 'POST' }
 export type Risposta = { corpo: Uint8Array; tipo: string; daCache: boolean }
 export interface Rete {
   chiedi(sito: Sito, url: string, o: Limiti): Promise<Risposta>
@@ -32,7 +32,7 @@ export function creaRete(o: { fetch: typeof fetch; attendi(ms: number): Promise<
     let u = indirizzo(url)
     for (let salto = 0; salto <= SALTI; salto++) {
       if (!ammesso(u, l.domini)) throw new ErroreSorgente('formato', `Indirizzo non previsto: ${u.hostname || u.protocol}`)
-      const r = await unaRichiesta(sito, u, l.miniatura ? PAUSA_MINIATURE : PAUSA, l.metodo ?? 'GET')
+      const r = await unaRichiesta(sito, u, l.miniatura ? PAUSA_MINIATURE : Math.max(PAUSA, l.pausa ?? 0), l.metodo ?? 'GET')
       try {
         const verso = r.headers.get('location')
         if (r.status >= 300 && r.status < 400 && verso) { u = indirizzo(verso, u); await r.body?.cancel(); continue }

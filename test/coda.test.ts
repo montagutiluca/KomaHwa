@@ -147,3 +147,11 @@ test('pausa generale: nessun nuovo capitolo parte, resta anche dopo il riavvio, 
   assert.equal(b.stato(k), 'in coda'); assert.equal(b.richieste.length, 0); await b.coda.ferma(); b.riavvia().avvia(); await attendi(40)
   assert.equal(b.coda.stato().sospesa, true); assert.equal(b.stato(k), 'in coda'); b.coda.sospendi(false); await finche(() => b.stato(k) === 'archiviata')
 })
+
+test('le pagine si scaricano con la pausa chiesta dalla fonte', async (t) => {
+  const pause: (number | undefined)[] = [], c = creaArchivio(join(cartella(t), 'A')); await c.inizializza()
+  const b = await banco(t), rete: Rete = { async chiedi(_, _u, l) { pause.push(l.pausa); return { corpo: JPG, tipo: 'image/jpeg', daCache: false } }, async invia() {} }
+  const coda = creaCoda({ db: b.db, archivio: c, rete, sorgenti: new Map([['flame', { ...b.finta('flame'), pausa: 2000 }]]), ora: Date.now }), k = b.copia()
+  coda.avvia(); coda.aggiungi(k); await finche(() => b.stato(k) === 'archiviata'); await coda.ferma()
+  assert.deepEqual(pause, [2000, 2000, 2000])
+})

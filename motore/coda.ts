@@ -91,7 +91,7 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
       const pagine: PaginaSalvata[] = []
       for (const [i, p] of remote.entries()) {
         continua()
-        const b = s.scaricaPagina ? await s.scaricaPagina(l.ref, i) : (await o.rete.chiedi(sito, p.url, { domini: s.domini })).corpo
+        const b = s.scaricaPagina ? await s.scaricaPagina(l.ref, i) : (await o.rete.chiedi(sito, p.url, { domini: s.domini, pausa: s.pausa })).corpo
         const m = misura(b)
         if (!m) throw new ErroreSorgente('formato', `La pagina ${i + 1} non è un'immagine valida`)
         if ((p.larghezza && p.larghezza !== m.larghezza) || (p.altezza && p.altezza !== m.altezza)) throw new ErroreSorgente('formato', `La pagina ${i + 1} è ${m.larghezza}×${m.altezza} invece di ${p.larghezza}×${p.altezza}`)

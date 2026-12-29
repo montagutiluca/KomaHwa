@@ -119,3 +119,9 @@ test('la copertina di una serie si chiede con la precedenza', async (t) => {
   assert.ok(await creaCopertine({ db, rete, ora: Date.now, cartella: cartella(t), sorgenti: new Map([['a', { sito: 'a', domini: ['a.test'] } as unknown as Sorgente]]) }).leggi(1))
   assert.deepEqual(viste.map((l) => l.prima), [true])
 })
+
+test('una fonte può chiedere una pausa più lunga, mai più corta di un secondo', async () => {
+  const { rete, chiamate } = banco(() => new Response('ok'))
+  await rete.chiedi('atsumaru', 'https://a.test/1', D); await rete.chiedi('atsumaru', 'https://a.test/2', { ...D, pausa: 5000 }); await rete.chiedi('atsumaru', 'https://a.test/3', { ...D, pausa: 10 })
+  assert.deepEqual(chiamate.map((c) => c.il), [0, 5000, 6000])
+})

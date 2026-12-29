@@ -22,7 +22,7 @@ export interface Qualita { confronta(serie: number, lingua: Lingua): Promise<Esi
   comune(serie: number, lingua: Lingua): CopiaComune[] }
 export type CopiaComune = { id: number; numero: string; ordine: number; sito: Sito; ref: string }
 
-export const paginaDi = async (rete: Rete, s: Sorgente, ref: string, i: number, p: PaginaRemota) => s.scaricaPagina ? s.scaricaPagina(ref, i) : (await rete.chiedi(s.sito, p.url, { domini: s.domini })).corpo
+export const paginaDi = async (rete: Rete, s: Sorgente, ref: string, i: number, p: PaginaRemota) => s.scaricaPagina ? s.scaricaPagina(ref, i) : (await rete.chiedi(s.sito, p.url, { domini: s.domini, pausa: s.pausa })).corpo
 
 // Quanto rende un byte rispetto al JPEG, a parità di immagine: valori indicativi.
 const RESA = { jpeg: 1, webp: 1.35, avif: 2, png: 0.4, gif: 0.4 }, COMPLETA = 0.7

@@ -128,3 +128,22 @@ test('Madara: capitoli messi nel riquadro dei video, tutti e senza immagini del 
   assert.deepEqual(await f(html('<p><img decoding="async" src="https://cdn.manhuaplus.com/a/1.jpg" alt="1"><br /></p><div><img src="https://cdn.manhuaplus.com/a/2.jpg"></div>')), [1, 2].map((n) => ({ url: `https://cdn.manhuaplus.com/a/${n}.jpg` })))
   await assert.rejects(f(html('')), /formato previsto/)
 })
+
+test('Atsumaru: elenchi molto distanziati, ricerca svelta', async () => {
+  const pause: [string, number | undefined][] = [], f = creaAtsumaru({ async chiedi(_: string, u: string, l: { pausa?: number }) { pause.push([u, l.pausa]); return { corpo: campione(u.includes('/search?') ? 'atsumaru-cerca.json' : u.includes('/api/read/') ? 'atsumaru-capitolo.json' : u.includes('/info') ? 'atsumaru-capitoli.json' : 'atsumaru-serie.json'), tipo: 'application/json', daCache: false } }, async invia() {} } as unknown as Parameters<typeof creaAtsumaru>[0])
+  await f.cerca('x'); await f.capitoli('jWWxe'); await f.pagine('jWWxe/abc')
+  assert.deepEqual(pause.map(([, p]) => p), [0, 5000, 5000, 5000]); assert.equal(f.pausa, 2000)
+})
+
+const elencoAtsu = (pages: object[]) => creaAtsumaru(reteFinta(() => Buffer.from(JSON.stringify({ readChapter: { id: 'Cap1', pages } }))).rete).pagine('Serie1/Cap1')
+const pagAtsu = (i: number, x: object = {}) => ({ id: `Cap1-${i}`, number: i, image: `/static/pages/Cap1/${'cafe'[i]}.webp`, width: 800, height: 1000 + i, ...x })
+test('Atsumaru: un elenco di pagine in disordine non si scarica e si riprova dopo un’ora', async () => {
+  const buono = [0, 1, 2, 3].map((i) => pagAtsu(i)); assert.deepEqual((await elencoAtsu(buono)).map((p) => p.altezza), [1000, 1001, 1002, 1003])
+  assert.equal((await elencoAtsu(buono.map(({ id: _, ...p }) => p))).length, 4, 'senza codici bastano i numeri')
+  assert.equal((await elencoAtsu([0, 1, 3].map((i) => pagAtsu(i)))).length, 3, 'un numero saltato non cambia l’ordine')
+  const casi: Record<string, object[]> = {
+    'numeri mancanti': [2, 0, 3, 1].map((i) => pagAtsu(i, { number: undefined })), 'numeri vuoti': [2, 0, 3, 1].map((i) => pagAtsu(i, { number: null })), 'numeri tutti uguali': [2, 0, 3, 1].map((i) => pagAtsu(i, { number: 0 })),
+    'numeri che smentiscono i codici': [2, 0, 3, 1].map((i, n) => pagAtsu(i, { number: n })), 'arrivate mescolate': [2, 0, 3, 1].map((i) => pagAtsu(i)),
+  }
+  for (const [nome, pagine] of Object.entries(casi)) await assert.rejects(elencoAtsu(pagine), (e: Error & { riprovaTra?: number }) => { errore('limite', /ordine/)(e); assert.equal(e.riprovaTra, 3600_000, nome); return true }, nome)
+})

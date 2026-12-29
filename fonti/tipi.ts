@@ -5,6 +5,8 @@ export interface Sorgente {
   sito: Sito
   /** Domini da cui può arrivare qualunque risposta; '*.x' vale per i sottodomini. */
   domini: string[]
+  /** Millisecondi fra un'immagine e l'altra, per i siti che vogliono più calma. */
+  pausa?: number
   /** Da un indirizzo incollato al riferimento della serie. */
   riconosci(indirizzo: string): string | null
   cerca(testo: string): Promise<SerieTrovata[]>
