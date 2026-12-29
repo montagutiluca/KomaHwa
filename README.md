@@ -110,7 +110,7 @@ I siti cambiano spesso: una fonte può smettere di funzionare finché non viene 
 ## Uso responsabile
 
 - KomaHwa **non contiene e non distribuisce manga** e non è collegato ai siti elencati. Nomi e marchi sono dei rispettivi proprietari.
-- Fa **una richiesta alla volta** per sito, con almeno un secondo di pausa. Se un sito rifiuta, si ferma: non aggira protezioni o verifiche.
+- Fa **una richiesta alla volta** per sito, con almeno un secondo di pausa, di più dove il sito lo richiede (Atsumaru). Se un sito rifiuta, si ferma: non aggira protezioni o verifiche.
 - I capitoli **a pagamento** non si scaricano mai.
 - Usalo per copie personali, nel rispetto delle leggi del tuo Paese e delle regole dei siti. Quando puoi, sostieni autori ed edizioni ufficiali.
 

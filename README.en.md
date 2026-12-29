@@ -112,7 +112,7 @@ Sites change often: a source may stop working until it is updated.
 ## Responsible use
 
 - KomaHwa **does not contain or distribute manga** and is not affiliated with the sites listed. Names and trademarks belong to their owners.
-- It makes **one request at a time** per site, at least one second apart. If a site refuses, it stops: it does not work around protections or checks.
+- It makes **one request at a time** per site, at least one second apart, longer where a site needs it (Atsumaru). If a site refuses, it stops: it does not work around protections or checks.
 - **Paid** chapters are never downloaded.
 - Use it for personal copies, within the laws of your country and the rules of each site. When you can, support authors and official releases.
 
