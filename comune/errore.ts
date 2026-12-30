@@ -2,6 +2,8 @@ export type Motivo = 'bloccata' | 'limite' | 'rete' | 'formato'
 export class ErroreSorgente extends Error {
   motivo: Motivo
   riprovaTra?: number
+  /** Il guaio può essere solo di questo capitolo: la prossima volta se ne prova un altro. */
+  rimanda?: boolean
   constructor(motivo: Motivo, messaggio: string, riprovaTra?: number) {
     super(messaggio); this.name = 'ErroreSorgente'; this.motivo = motivo
     if (riprovaTra !== undefined) this.riprovaTra = riprovaTra

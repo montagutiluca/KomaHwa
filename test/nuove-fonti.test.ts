@@ -141,9 +141,11 @@ test('Atsumaru: un elenco di pagine in disordine non si scarica e si riprova dop
   const buono = [0, 1, 2, 3].map((i) => pagAtsu(i)); assert.deepEqual((await elencoAtsu(buono)).map((p) => p.altezza), [1000, 1001, 1002, 1003])
   assert.equal((await elencoAtsu(buono.map(({ id: _, ...p }) => p))).length, 4, 'senza codici bastano i numeri')
   assert.equal((await elencoAtsu([0, 1, 3].map((i) => pagAtsu(i)))).length, 3, 'un numero saltato non cambia l’ordine')
+  assert.equal((await elencoAtsu([1, 2, 3].map((i, n) => pagAtsu(i, { number: n })))).length, 3, 'i codici possono partire da 1 (Atsumaru, 29 dicembre 2026)')
   const casi: Record<string, object[]> = {
+    'due vicine scambiate': [1, 3, 2].map((i, n) => pagAtsu(i, { number: n })),
     'numeri mancanti': [2, 0, 3, 1].map((i) => pagAtsu(i, { number: undefined })), 'numeri vuoti': [2, 0, 3, 1].map((i) => pagAtsu(i, { number: null })), 'numeri tutti uguali': [2, 0, 3, 1].map((i) => pagAtsu(i, { number: 0 })),
     'numeri che smentiscono i codici': [2, 0, 3, 1].map((i, n) => pagAtsu(i, { number: n })), 'arrivate mescolate': [2, 0, 3, 1].map((i) => pagAtsu(i)),
   }
-  for (const [nome, pagine] of Object.entries(casi)) await assert.rejects(elencoAtsu(pagine), (e: Error & { riprovaTra?: number }) => { errore('limite', /ordine/)(e); assert.equal(e.riprovaTra, 3600_000, nome); return true }, nome)
+  for (const [nome, pagine] of Object.entries(casi)) await assert.rejects(elencoAtsu(pagine), (e: Error & { riprovaTra?: number; rimanda?: boolean }) => { errore('limite', /ordine/)(e); assert.deepEqual([e.riprovaTra, e.rimanda], [3600_000, true], nome); return true }, nome)
 })

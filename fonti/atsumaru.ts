@@ -9,11 +9,9 @@ const SITO = 'https://atsu.moe', CDN = 'https://cdn.atsu.moe', ID = /^[\w-]+$/
 // Con 317 elenchi in fila a uno al secondo Cloudflare blocca l'indirizzo (26 dicembre 2026).
 const PAUSA_ELENCHI = 5000, PAUSA_PAGINE = 2000, RIPROVA_ORDINE = 3600_000
 type Pagina = { id?: string; image: string; number: number; width?: number; height?: number }
-/** Certe notti il sito manda le pagine mescolate (25 e 26 dicembre 2026). In un elenco sano arrivano già in fila e il codice finisce con lo stesso numero. */
-const inOrdine = (p: Pagina[]) => p.every((x, i) => {
-  const codice = /-(\d+)$/.exec(x.id ?? '')?.[1]
-  return Number.isInteger(x.number) && (!i || x.number > p[i - 1]!.number) && (codice === undefined || Number(codice) === x.number)
-})
+/** Certe notti il sito manda le pagine mescolate (25 e 26 dicembre 2026). In un elenco sano numeri e codici crescono insieme; i codici possono partire da 0 o da 1. */
+const codice = (x: Pagina) => Number(/-(\d+)$/.exec(x.id ?? '')?.[1] ?? NaN)
+const inOrdine = (p: Pagina[]) => p.every((x, i) => Number.isInteger(x.number) && (!i || (x.number > p[i - 1]!.number && !(codice(x) <= codice(p[i - 1]!)))))
 type Capitolo = { id: string; number: number; title?: string; scanId: string; pageCount?: number }
 type Scheda = { id: string; title: string; englishTitle?: string | null; otherNames?: string[]; poster?: string | { image?: string } | null; posterSmall?: string; medium?: string; status?: string; synopsis?: string; type?: string; released?: number | null; genres?: { name: string }[]; tags?: { name: string; isSpoiler?: boolean }[]; authors?: { name: string }[] }
 
@@ -56,7 +54,7 @@ export function creaAtsumaru(rete: Rete): Sorgente {
       esige('Atsumaru', ref, /^[\w-]+\/[\w-]+$/)
       const [serie, capitolo] = ref.split('/'), r = await dati<{ readChapter: { pages: Pagina[] } }>(`/api/read/chapter?mangaId=${serie}&chapterId=${capitolo}`, (v) => Array.isArray(v?.readChapter?.pages) && v.readChapter.pages.every((p: any) => typeof p?.image === 'string'))
       if (!r.readChapter.pages.length) throw new ErroreSorgente('formato', 'Su Atsumaru il capitolo non ha pagine: può essere un avviso tolto dal gruppo')
-      if (!inOrdine(r.readChapter.pages)) throw new ErroreSorgente('limite', 'Atsumaru sta mandando le pagine in ordine sbagliato, nuova prova fra un’ora', RIPROVA_ORDINE)
+      if (!inOrdine(r.readChapter.pages)) throw Object.assign(new ErroreSorgente('limite', 'Atsumaru ha mandato le pagine in ordine sbagliato, nuova prova più tardi', RIPROVA_ORDINE), { rimanda: true })
       return r.readChapter.pages.map((p) => ({ url: immagine(p.image), ...(p.width && p.height && { larghezza: p.width, altezza: p.height }) }))
     },
   }

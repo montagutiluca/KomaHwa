@@ -125,6 +125,16 @@ test('un limite ferma tutto il sito, non solo il capitolo che lo ha ricevuto', a
   await finche(() => b.stato(k1) === 'archiviata' && b.stato(k2) === 'archiviata')
 })
 
+test('un capitolo con le pagine in disordine lascia il posto agli altri dopo l’attesa', async (t) => {
+  let guasto = 0
+  const b = await banco(t, { immagine: () => { if (!guasto++) throw Object.assign(new ErroreSorgente('limite', 'ordine', 60), { rimanda: true }); return JPG } }), k1 = b.copia(), k2 = b.copia(), k3 = b.copia()
+  for (const k of [k1, k2, k3]) b.coda.aggiungi(k)
+  b.coda.avvia(); await finche(() => guasto === 1); await attendi(30); assert.equal(guasto, 1, 'il sito aspetta lo stesso')
+  await finche(() => b.stato(k2) === 'archiviata' && b.stato(k3) === 'archiviata')
+  assert.equal(b.stato(k1), 'in coda'); const r = b.riga(k1) as { prossimo: number; tentativi: number }
+  assert.ok(r.prossimo - Date.now() > 23 * 3600_000); assert.equal(r.tentativi, 0)
+})
+
 test('fonte tolta: i download in attesa tornano disponibili, l’archivio non cambia', async (t) => {
   const b = await banco(t), a = b.copia(), d = b.copia('drake'), h = b.copia('drake')
   b.coda.avvia(); b.coda.aggiungi(a); await finche(() => b.stato(a) === 'archiviata')

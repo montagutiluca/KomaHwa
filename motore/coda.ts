@@ -31,7 +31,7 @@ export interface Coda {
 }
 
 type Lavoro = { copia: number; ref: string; indirizzo: string; gruppo: string; lingua: Lingua; numero: string; titoloCap: string | null; uscitoIl: number | null; serie: number; tentativi: number }
-const MINUTO = 60_000, SPAZIO_MINIMO = 5 * 1024 ** 3, TENTATIVI = 3
+const MINUTO = 60_000, GIORNO = 24 * 60 * MINUTO, SPAZIO_MINIMO = 5 * 1024 ** 3, TENTATIVI = 3
 class Interrotta extends Error {}
 
 export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; sorgenti: Map<Sito, Sorgente>; ora(): number; attese?: number[]; cambiata?(copia?: number): void; /** un capitolo è arrivato intero nell'archivio */ archiviato?(serie: number, lingua: Lingua): void }): Coda {
@@ -112,7 +112,7 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
     const m = e instanceof Error ? e.message : String(e), x = erroreSorgente(e), motivo = x?.motivo ?? 'formato'
     const attesa = attese[Math.min(l.tentativi, attese.length - 1)]!
     if (motivo === 'bloccata') { rinvia(l.copia, 0, m, 0); coda.pausa(sito, m) }
-    else if (motivo === 'limite') { fino.set(sito, o.ora() + (x!.riprovaTra ?? MINUTO)); rinvia(l.copia, 0, m, 0) }
+    else if (motivo === 'limite') { fino.set(sito, o.ora() + (x!.riprovaTra ?? MINUTO)); rinvia(l.copia, x!.rimanda ? GIORNO : 0, m, 0) }
     else if (motivo === 'rete') rinvia(l.copia, attesa, m, l.tentativi < attese.length ? 1 : 0)
     else if (l.tentativi + 1 < TENTATIVI) rinvia(l.copia, attesa, m, 1)
     else { rinvia(l.copia, 0, m, 1); stato(l.copia, 'errore') }
