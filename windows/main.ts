@@ -87,7 +87,7 @@ async function avviaApp() {
   }
   // Solo le finestre dell'app portano il gettone, e solo verso il motore.
   session.defaultSession.webRequest.onBeforeSendHeaders((d, f) => { const mio = porta && URL.canParse(d.url) && new URL(d.url).origin === origine(); f({ requestHeaders: mio ? { ...d.requestHeaders, 'x-komahwa-gettone': gettone } : d.requestHeaders }) })
-  session.defaultSession.setPermissionRequestHandler((_, p, f) => f(p === 'fullscreen' || p === 'clipboard-sanitized-write'))
+  session.defaultSession.setPermissionRequestHandler((_, p, f) => f(p === 'fullscreen' || p === 'clipboard-sanitized-write' || p === 'screen-wake-lock'))
 
   // ---- Finestra principale
   const fondo = () => nativeTheme.shouldUseDarkColors ? '#161719' : '#F5F5F3'
