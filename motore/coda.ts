@@ -30,8 +30,10 @@ export interface Coda {
   fontiCambiate(manuale: (sito: Sito) => boolean): void
 }
 
-type Lavoro = { copia: number; ref: string; indirizzo: string; gruppo: string; lingua: Lingua; numero: string; titoloCap: string | null; uscitoIl: number | null; serie: number; tentativi: number }
-const MINUTO = 60_000, GIORNO = 24 * 60 * MINUTO, SPAZIO_MINIMO = 5 * 1024 ** 3, TENTATIVI = 3
+/** Se una serie si può prendere anche da un altro sito senza perdere qualità. `prova`: non si sa ancora, ma si può misurare. */
+export type Parita = 'si' | 'no' | 'prova'
+type Lavoro = { copia: number; /** la copia al cui posto si scarica questa: se non riesce, torna in coda lei */ presta?: number; ref: string; indirizzo: string; gruppo: string; lingua: Lingua; numero: string; titoloCap: string | null; uscitoIl: number | null; serie: number; tentativi: number }
+const MINUTO = 60_000, GIORNO = 24 * 60 * MINUTO, SPAZIO_MINIMO = 5 * 1024 ** 3, TENTATIVI = 3, STORTI = 3
 class Interrotta extends Error {}
 
 /** Per ogni serie l'ultimo capitolo letto: da lì in poi si conta "da leggere", come nel resto dell'app. */
@@ -39,9 +41,10 @@ export const LETTI = 'letti AS (SELECT serie, max(ordine) fino FROM capitolo WHE
 /** Chi passa prima: 0 nuovi delle serie in lettura, 1 da leggere delle serie in lettura, 2 da leggere delle altre, 3 già letti. Si calcola a ogni scelta, così segue subito letture e cambi di stato. */
 export const PRECEDENZA = `CASE WHEN c.lettoIl IS NOT NULL OR c.ordine <= coalesce(letti.fino, -1) THEN 3 WHEN s.stato <> 'lettura' THEN 2 WHEN c.trovatoIl IS NULL THEN 1 ELSE 0 END`
 
-export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; sorgenti: Map<Sito, Sorgente>; ora(): number; attese?: number[]; cambiata?(copia?: number): void; /** un capitolo è arrivato intero nell'archivio */ archiviato?(serie: number, lingua: Lingua): void }): Coda {
+export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; sorgenti: Map<Sito, Sorgente>; ora(): number; attese?: number[]; cambiata?(copia?: number): void; /** un capitolo è arrivato intero nell'archivio */ archiviato?(serie: number, lingua: Lingua, copia: number): void; /** se `a` può scaricare al posto di `da` i capitoli in attesa della serie */ pari?(serie: number, lingua: Lingua, da: Sito, a: Sito): Parita; prova?(serie: number, lingua: Lingua, da: Sito, a: Sito): Promise<void> }): Coda {
   const { db, archivio } = o, attese = o.attese ?? [MINUTO, 5 * MINUTO, 30 * MINUTO]
   const avanti = new Map<number, { fatte: number; totale: number }>(), attivi = new Map<Sito, Promise<void>>(), fino = new Map<Sito, number>() // attesa chiesta da un sito
+  const riposo = new Map<Sito, number>(), rese = new Set<number>(), provate = new Set<string>(), storti = new Map<Sito, number>() // aiuto fra siti: pause, copie non riuscite, misure tentate, errori di fila
   let accesa = false, avvio: Promise<void> | null = null, ferma: StatoCoda['ferma'] = null, sveglia: NodeJS.Timeout | undefined
 
   const stato = (copia: number, s: string) => { db.prepare('UPDATE copia SET stato = ? WHERE id = ?').run(s, copia); o.cambiata?.(copia) }
@@ -58,6 +61,32 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
       WHERE k.sito = ? AND k.stato = 'in coda' AND q.prossimo <= ? ORDER BY ${PRECEDENZA}, q.aggiuntaIl, c.serie, c.ordine LIMIT 1`).get(sito, o.ora()) as Lavoro | undefined
   }
 
+  type Prestito = { vecchia: number; nuova: number; serie: number; lingua: Lingua; da: Sito; si: boolean }
+  /** Il primo capitolo che `sito`, senza lavoro suo, può prendere dalla coda dei siti che aiuta. Mai i nuovi, né le serie con una sorgente scelta o che vogliono solo la qualità migliore. */
+  function prestabile(sito: Sito): Prestito | undefined {
+    const aiuta = o.sorgenti.get(sito)?.aiuta
+    if (!aiuta?.length || !o.pari || Math.max(fino.get(sito) ?? 0, riposo.get(sito) ?? 0) > o.ora()) return undefined
+    const righe = db.prepare(`WITH ${LETTI} SELECT k.id vecchia, n.id nuova, c.serie, k.lingua, k.sito da FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo JOIN serie s ON s.id = c.serie LEFT JOIN letti ON letti.serie = c.serie
+      JOIN copia n ON n.capitolo = k.capitolo AND n.lingua = k.lingua AND n.sito = ?1 AND n.accesso = 'libero' AND n.stato = 'disponibile' JOIN collegamento l ON l.serie = c.serie AND l.sito = n.sito
+      WHERE k.sito IN (SELECT value FROM json_each(?2)) AND k.stato = 'in coda' AND q.prossimo <= ?3 AND s.fonte IS NULL AND s.automatica = 'comoda' AND ${PRECEDENZA} > 0
+      ORDER BY ${PRECEDENZA}, q.aggiuntaIl, c.serie, c.ordine, n.gruppo = coalesce(l.gruppo, '') DESC, n.id`).all(sito, JSON.stringify(aiuta), o.ora()) as Omit<Prestito, 'si'>[]
+    const note = new Map<string, Parita>()
+    for (const x of righe) {
+      if (rese.has(x.nuova)) continue
+      const k = chiave(x, sito), p = note.get(k) ?? o.pari(x.serie, x.lingua, x.da, sito); note.set(k, p)
+      if (p === 'si' || (p === 'prova' && o.prova && !provate.has(k))) return { ...x, si: p === 'si' }
+    }
+    return undefined
+  }
+  const chiave = (x: Omit<Prestito, 'si'>, a: Sito) => `${x.serie}/${x.lingua}/${x.da}/${a}`
+  /** Il posto in coda passa da una copia all'altra dello stesso capitolo. */
+  const scambia = (da: number, a: number) => transazione(db, () => {
+    if (!db.prepare("SELECT 1 FROM copia WHERE id = ? AND stato = 'disponibile'").get(a) || !db.prepare('UPDATE coda SET copia = ? WHERE copia = ?').run(a, da).changes) return false
+    db.prepare("UPDATE copia SET stato = 'disponibile' WHERE id = ?").run(da); db.prepare("UPDATE copia SET stato = 'in coda' WHERE id = ?").run(a); return true
+  })
+  const lavoro = (copia: number) => db.prepare(`SELECT k.id copia, k.ref, k.indirizzo, k.gruppo, k.lingua, c.numero, c.titolo titoloCap, c.uscitoIl, c.serie, q.tentativi FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo WHERE k.id = ?`).get(copia) as Lavoro | undefined
+  function prendi(p: Prestito): Lavoro | undefined { const l = scambia(p.vecchia, p.nuova) ? lavoro(p.nuova) : undefined; return l && { ...l, presta: p.vecchia } }
+
   function accoda(copia: number): boolean {
     if (!db.prepare("UPDATE copia SET stato = 'in coda' WHERE id = ? AND accesso = 'libero' AND stato IN ('disponibile', 'errore')").run(copia).changes) return false
     db.prepare('INSERT OR REPLACE INTO coda (copia, aggiuntaIl) VALUES (?, ?)').run(copia, o.ora()); return true
@@ -66,23 +95,50 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
   function giro() {
     clearTimeout(sveglia)
     if (!accesa || sospesa()) return
-    for (const sito of o.sorgenti.keys()) if (!attivi.has(sito) && inPausa(sito) === undefined && prossimo(sito)) {
+    for (const sito of o.sorgenti.keys()) if (!attivi.has(sito) && inPausa(sito) === undefined && (prossimo(sito) || prestabile(sito))) {
       const p = lavora(sito).catch((e) => { console.error(`Coda ${sito}:`, e); ferma ??= 'archivio' }).finally(() => { attivi.delete(sito); if (!ferma) giro(); else programma(MINUTO) })
       attivi.set(sito, p)
     }
     const n = db.prepare("SELECT min(q.prossimo) n FROM coda q JOIN copia k ON k.id = q.copia WHERE k.stato = 'in coda' AND q.prossimo > ?").get(o.ora())?.n as number | null
-    const attese = [...fino.values(), ...(n ? [n] : [])].filter((x) => x > o.ora())
+    const attese = [...fino.values(), ...riposo.values(), ...(n ? [n] : [])].filter((x) => x > o.ora())
     if (attese.length) programma(Math.min(...attese) - o.ora())
   }
   function programma(ms: number) { clearTimeout(sveglia); if (accesa) sveglia = setTimeout(giro, Math.min(Math.max(ms, 0), 30 * MINUTO)) }
 
   async function lavora(sito: Sito) {
-    for (let l, s; accesa && !sospesa() && (s = o.sorgenti.get(sito)) && inPausa(sito) === undefined && (l = prossimo(sito));) {
+    const attivo = () => accesa && !sospesa() && inPausa(sito) === undefined ? o.sorgenti.get(sito) : undefined
+    while (attivo() && (prossimo(sito) || prestabile(sito))) {
       ferma = !await archivio.pronto() ? 'archivio' : await archivio.spazioLibero() < SPAZIO_MINIMO ? 'spazio' : null
       if (ferma) return
+      // Da qui a "in corso" nessuna attesa: due siti non devono scegliere lo stesso capitolo.
+      const s = attivo(), mio = s && prossimo(sito), p = s && !mio ? prestabile(sito) : undefined
+      if (p && !p.si) { await confrontaCon(sito, p); continue }
+      const l = mio ?? (p && prendi(p))
+      if (!s || !l) continue
       stato(l.copia, 'in corso')
-      try { await scarica(sito, s, l) } catch (e) { esito(sito, l, e) } finally { avanti.delete(l.copia); o.cambiata?.(l.copia) }
+      try { await scarica(sito, s, l); storti.delete(sito) } catch (e) { l.presta === undefined ? esito(sito, l, e) : reso(sito, l, l.presta, e) } finally { avanti.delete(l.copia); o.cambiata?.(l.copia) }
+      giro() // un capitolo in più in archivio può sbloccare chi aiuta
     }
+  }
+
+  async function confrontaCon(sito: Sito, p: Prestito) {
+    provate.add(chiave(p, sito))
+    try { await o.prova!(p.serie, p.lingua, p.da, sito) } catch (e) { guasto(sito, e) }
+  }
+  /** Chi aiutava non è riuscito: il capitolo torna alla copia di prima, che non ha colpe. */
+  function reso(sito: Sito, l: Lavoro, presta: number, e: unknown) {
+    if (inCorso(l.copia)) scambia(l.copia, presta)
+    if (e instanceof Interrotta) return
+    rese.add(l.copia); guasto(sito, e)
+  }
+  function guasto(sito: Sito, e: unknown) {
+    const x = erroreSorgente(e), m = e instanceof Error ? e.message : String(e)
+    console.error(`Aiuto da ${sito}: ${m}`)
+    if (x?.motivo === 'bloccata') return coda.pausa(sito, m)
+    if (x?.motivo === 'limite') { riposo.set(sito, o.ora() + (x.riprovaTra ?? MINUTO)); return }
+    const n = (storti.get(sito) ?? 0) + 1; storti.set(sito, n)
+    if (x?.motivo === 'rete') riposo.set(sito, o.ora() + attese[Math.min(n, attese.length) - 1]!)
+    else if (n >= STORTI) { storti.delete(sito); riposo.set(sito, o.ora() + GIORNO) } // la pagina è cambiata: inutile insistere
   }
 
   async function scarica(sito: Sito, s: Sorgente, l: Lavoro) {
@@ -107,7 +163,7 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
       dati = { numero: l.numero, sito, lingua: l.lingua, ref: l.ref, indirizzo: l.indirizzo, pagine, ...(l.gruppo && { gruppo: l.gruppo }), ...(l.titoloCap && { titolo: l.titoloCap }), ...(l.uscitoIl && { uscitoIl: l.uscitoIl }) }
       cartella = await k.concludi(dati)
     } catch (e) { await k.annulla(); throw e }
-    if (inCorso(l.copia)) { registraPagine(db, l.copia, cartella, dati); o.archiviato?.(l.serie, l.lingua) }
+    if (inCorso(l.copia)) { registraPagine(db, l.copia, cartella, dati); o.archiviato?.(l.serie, l.lingua, l.copia) }
     else await archivio.cestina(cartella) // tolta dai download o serie eliminata nel frattempo
   }
   const inCorso = (copia: number) => db.prepare('SELECT stato FROM copia WHERE id = ?').get(copia)?.stato === 'in corso'

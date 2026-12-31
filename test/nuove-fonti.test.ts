@@ -6,7 +6,6 @@ import { creaDrake } from '../fonti/drake.ts'
 import { creaGenz } from '../fonti/genz.ts'
 import { decodifica, leggiData, leggiNumero, testo } from '../fonti/html.ts'
 import { creaMadara } from '../fonti/madara.ts'
-import { creaMangaReader } from '../fonti/mangareader.ts'
 import type { Sorgente } from '../fonti/tipi.ts'
 import { campione, reteFinta } from './aiuti.ts'
 
@@ -78,19 +77,6 @@ test('Madara: registrazione, romanzi e immagini protette', async () => {
   await assert.rejects(madara({ [S + 'chapter-1/']: 'madara-romanzo.html' }, o).f.pagine('the-retired-captain-opens-a-bookshop/chapter-1'), errore('formato', /^È un romanzo in testo: KomaHwa archivia solo capitoli a immagini$/)); await assert.rejects(madara({ [G + '/project/b/chapter-8/']: 'madara-protetto.html' }, o).f.pagine('b/chapter-8'), errore('formato', /protette/))
 })
 
-// ---- MangaReader
-const TH = { sito: 'thunder', base: 'https://en-thunderscans.com' }, VI = { sito: 'violet', base: 'https://violetmanga.com' }
-test('MangaReader: serie, ricerca, capitoli liberi e a pagamento', async () => {
-  const t = creaMangaReader(da({ [TH.base + '/comics/12-steps-my-own-stage/']: 'reader-thunder-serie.html', [TH.base + '/?s=steps']: 'reader-thunder-cerca.html' }).rete, ora, TH); assert.equal(t.riconosci(TH.base + '/comics/12-steps-my-own-stage/'), '12-steps-my-own-stage'); assert.equal(t.riconosci(TH.base + '/12-steps-my-own-stage-chapter-1/'), null)
-  const s = await t.serie('12-steps-my-own-stage'); assert.equal(s.titolo, '12 Steps: My Own Stage'); assert.deepEqual(s.titoliAlt, ['12 걸음 : 나만의 무대']); assert.ok(s.copertina!.endsWith('.webp')); assert.deepEqual((await t.cerca('steps')).map((x) => x.ref), ['12-steps-my-own-stage'])
-  const c = await t.capitoli('12-steps-my-own-stage'); assert.deepEqual(c[0], { ref: '12-steps-my-own-stage-chapter-6', numero: '6', uscitoIl: Date.UTC(2026, 11, 3), indirizzo: TH.base + '/12-steps-my-own-stage-chapter-6/', accesso: 'libero' })
-  const S = VI.base + '/comics/anyone-can-bake-the-moon/', v = await creaMangaReader(da({ [S]: 'reader-violet-serie.html' }).rete, ora, VI).capitoli('anyone-can-bake-the-moon'); assert.deepEqual(v.map((x) => [x.numero, x.accesso]), [['103', 'pagamento'], ['102', 'libero'], ['101', 'libero'], ['1', 'libero']]); assert.equal(v[0]!.indirizzo, S)
-})
-test('MangaReader: pagine del capitolo; una bloccata non fa richieste', async () => {
-  const r = da({ [TH.base + '/12-steps-my-own-stage-chapter-1/']: 'reader-thunder-capitolo.html' }), t = creaMangaReader(r.rete, ora, TH), p = await t.pagine('12-steps-my-own-stage-chapter-1'); assert.equal(p.length, 3); assert.ok(p[0]!.url.endsWith('/0001_44a42ee7.jpg'))
-  await assert.rejects(t.pagine('bloccato:990088'), errore('formato', /pagamento/)); assert.equal(r.richieste.length, 1)
-})
-
 // ---- GenzToons
 test('GenzToons: serie, ricerca, capitoli e pagine', async () => {
   const G = 'https://genztoons.net', S = 'even-the-moon-keeper-takes-the-night-bus', r = da({ [`${G}/${S}`]: 'genz-serie.html', [`${G}/?_chapters_html=1&series_uid=144fafe84c4&series_slug=${S}`]: 'genz-capitoli.json', [`${G}/${S}-chapter-1`]: 'genz-capitolo.html', [`${G}/?browse&q=keeper`]: 'genz-cerca.html' }), f = creaGenz(r.rete)
@@ -111,16 +97,11 @@ test('Death Toll: serie, elenco, capitoli dal lettore e pagine nascoste escluse'
 })
 
 test('ogni nuova fonte: pagina cambiata = errore di formato; riferimenti estranei = nessuna richiesta', async () => {
-  const vuota = () => reteFinta(() => new TextEncoder().encode('<html></html>')), tutte = (r: ReturnType<typeof vuota>): Sorgente[] => [creaDrake(r.rete), creaAtsumaru(r.rete), creaMadara(r.rete, ora, { sito: 'gdscans', base: GD, percorso: 'manga', ajax: true }), creaMangaReader(r.rete, ora, TH), creaGenz(r.rete), creaDeathToll(r.rete, ora)]
-  const cap = ['x/1', 'x/y', 'x/ch-1', 'x-chapter-1', 'x-chapter-1', 'x/en/0/1']
+  const vuota = () => reteFinta(() => new TextEncoder().encode('<html></html>')), tutte = (r: ReturnType<typeof vuota>): Sorgente[] => [creaDrake(r.rete), creaAtsumaru(r.rete), creaMadara(r.rete, ora, { sito: 'gdscans', base: GD, percorso: 'manga', ajax: true }), creaGenz(r.rete), creaDeathToll(r.rete, ora)]
+  const cap = ['x/1', 'x/y', 'x/ch-1', 'x-chapter-1', 'x/en/0/1']
   for (const [i, f] of tutte(vuota()).entries()) for (const [n, p] of Object.entries({ serie: f.serie('x'), capitoli: f.capitoli('x'), pagine: f.pagine(cap[i]!) })) await assert.rejects(p, errore('formato'), `${f.sito} ${n}`)
   const r = vuota(); for (const f of tutte(r)) for (const x of ['../x', 'x/../../y', 'x?y=1', 'https://a.test/', '']) { await assert.rejects(f.serie(x), errore('formato'), f.sito); await assert.rejects(f.pagine(x), errore('formato'), f.sito) }
   assert.equal(r.richieste.length, 0)
-})
-test('MangaReader: i romanzi in testo non compaiono nella ricerca, anche se il titolo parla di romanzi il fumetto resta', async () => {
-  const carta = (slug: string, titolo: string, segno = '') => `<div class="bsx"> <a href="${TH.base}/comics/${slug}/" title="${titolo}"> <div class="limit">${segno}<img src="${TH.base}/a.webp"/></div></a></div>`
-  const html = carta('level-up-novel', 'Level Up [Novel]', '<span class="novelabel"><i class="fas fa-book"></i> Novel</span>') + carta('my-novel-life', 'My Novel Life')
-  assert.deepEqual((await creaMangaReader(reteFinta(() => new TextEncoder().encode(html)).rete, ora, TH).cerca('novel')).map((s) => s.ref), ['my-novel-life'])
 })
 test('Madara: capitoli messi nel riquadro dei video, tutti e senza immagini del sito', async () => {
   const B = 'https://manhuaplus.com', u = B + '/manga/paper-mountain/chapter-3862/', html = (dentro: string) => `<img src="/logo.png"><div class="reading-content"><input id="wp-manga-current-chap"><div class="chapter-video-frame" id="chapter-video-frame">${dentro}</div></div><div class="entry-header footer" id="manga-reading-nav-foot"><img src="/altra.png"></div>`

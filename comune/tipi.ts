@@ -7,7 +7,7 @@ export type Lingua = typeof LINGUE[number]
 export type Accesso = 'libero' | 'pagamento' | 'registrazione'
 
 export type SerieArchivio = { titolo: string; titoliAlt: string[]; cartella?: string; collegamenti: { sito: Sito; ref: string }[]; /** impronte delle immagini nascoste in tutta la serie */ nascoste?: string[] }
-export type PaginaSalvata = { file: string; larghezza: number; altezza: number; impronta: string; byte?: number }
+export type PaginaSalvata = { file: string; larghezza: number; altezza: number; impronta: string; byte?: number; /** dopo una compressione: i byte di JPEG che valeva la pagina scaricata */ resa?: number }
 export type DatiCapitolo = { numero: string; titolo?: string; gruppo?: string; sito: Sito; lingua?: Lingua; ref?: string; indirizzo: string; uscitoIl?: number; pagine: PaginaSalvata[]; tagli?: TaglioSalvato[]; /** delle parti sono state eliminate dai file */ ritagliato?: true }
 /** Una parte di pagina, in pixel originali. */
 export type Segmento = { pagina: number; da: number; a: number }

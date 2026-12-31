@@ -60,3 +60,20 @@ test('elenco delle ultime uscite: si aprono solo le serie con novità, e tutte a
   await x.u.controlla(); assert.deepEqual(x.m.letti, ['a/due']); x.m.letti.length = 0; dal = t0 + 1; await x.u.controlla(); assert.deepEqual(x.m.letti, ['a/uno'], 'l’elenco non arriva fino all’ultima lettura'); x.m.letti.length = 0
   dal = 0; x.m.ora += 25 * 3600_000; await x.u.controlla(); assert.deepEqual(x.m.letti.toSorted(), ['a/due', 'a/uno'])
 })
+test('ferme, da leggere e in pausa: una volta al giorno; in lettura attive o senza data: sempre; "Controlla ora": tutte', async (t) => {
+  const x = banco(t), GIORNO = 86_400_000, data = (id: number, giorni: number | null) => x.db.prepare('UPDATE capitolo SET uscitoIl = ? WHERE serie = ?').run(giorni === null ? null : x.m.ora - giorni * GIORNO, id)
+  data(x.serie('attiva'), 5); data(x.serie('ferma'), 30); data(x.serie('senzaData'), null); data(x.serie('nuova', 'nuovi', 'daLeggere'), 1); data(x.serie('sospesa', 'nuovi', 'pausa'), 1)
+  const appena = x.serie('ripresa'); data(appena, 30); x.db.prepare('UPDATE capitolo SET trovatoIl = ? WHERE serie = ?').run(x.m.ora - GIORNO, appena)
+  const giro = async (tutte: boolean) => { x.m.letti.length = 0; await x.u.controlla(tutte); return x.m.letti.map((l) => l.slice(2)).toSorted() }
+  x.m.ora += 3 * 3600_000; assert.deepEqual(await giro(false), ['attiva', 'ripresa', 'senzaData'])
+  assert.deepEqual(await giro(true), ['attiva', 'ferma', 'nuova', 'ripresa', 'senzaData', 'sospesa'])
+  x.m.ora += 21 * 3600_000; assert.equal((await giro(false)).length, 3); x.m.ora += 3 * 3600_000; assert.equal((await giro(false)).length, 6)
+})
+test('una serie ferma si apre lo stesso se il sito dice che è uscito qualcosa, e si riprova se il sito non ha risposto', async (t) => {
+  const x = banco(t), t0 = x.m.ora; for (const s of ['uno', 'due']) x.serie(s, 'nuovi', 'daLeggere'); x.m.uscite = async () => ({ dal: 0, serie: new Map([['due', t0 + 60_000]]) }); x.monta(); x.m.ora += 3 * 3600_000
+  await x.u.controlla(false); assert.deepEqual(x.m.letti, ['a/due'])
+  const y = banco(t); y.serie('tre', 'nuovi', 'daLeggere'); y.m.ora += 24 * 3600_000; y.m.guasti.set('a', new ErroreSorgente('rete', 'a.test non risponde')); await y.u.controlla(false); y.m.guasti.clear(); y.m.ora += 3 * 3600_000; await y.u.controlla(false); assert.equal(y.m.letti.length, 2)
+})
+test('il controllo da solo guarda soltanto le serie che toccano', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const x = banco(t); x.serie('uno'); x.serie('due', 'nuovi', 'daLeggere'); x.u.avvia(); await calma(); assert.deepEqual(x.m.letti, ['a/uno'])
+})

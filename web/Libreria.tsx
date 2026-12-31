@@ -5,6 +5,7 @@ import { ImportazioneAperta } from './Importa.tsx'
 import { chiama, useDati, type StatoFonti } from './api.ts'
 import { ScaricaMancanti } from './ScaricaMancanti.tsx'
 import { A, Copertina, Errore, Ic, Marchio, Ossa, quando, SCARICA, useAvviso, useAzione, vai } from './base.tsx'
+import { Pin } from './Pin.tsx'
 import { BottoneNomi, IconeFonti } from './Nomi.tsx'
 import { filtra, inIndirizzo, ORDINI, SENZA_SORGENTE, STATI, votoScritto, VUOTO, type Filtro } from './filtri.ts'
 
@@ -14,6 +15,8 @@ const Azione = ({ s }: { s: RigaLibreria }) => {
   const c = s.aMeta || s.letto !== undefined ? 'Continua' : 'Leggi'
   return s.pronti > 0 || s.aMeta ? <A className="b mite" href={`/leggi/${s.id}`} aria-label={`${c}: ${s.titolo}`}><Ic n="leggi" /><span>{c}</span></A> : <A className="b bordo" href={`/serie/${s.id}`} aria-label={`Apri ${s.titolo}`}><Ic n="avanti" /><span>Apri</span></A>
 }
+/** Senza capitoli da leggere non c'è nulla da fissare; se è già fissata si può sempre togliere. */
+const conPin = (s: RigaLibreria) => s.fissataIl !== undefined || (s.daLeggere > 0 && (s.stato === 'lettura' || s.stato === 'daLeggere'))
 
 export function Libreria({ filtro }: { filtro: Filtro }) {
   const { dati, errore, rileggi } = useDati<RigaLibreria[]>('/api/serie', ['serie', 'coda']), { dati: fonti } = useDati<StatoFonti>('/api/fonti', ['fonti'])
@@ -44,6 +47,11 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
 
   if (dati?.length === 0) return <><ImportazioneAperta /><div className="vuoto"><Marchio className="g" /><h1>La tua libreria è vuota</h1><p>Cerca un titolo oppure incolla l’indirizzo di una serie.</p><div className="fila" style={{ justifyContent: 'center' }}><button className="b pieno" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button><A className="b bordo" href="/importa">Importa da Kenmei</A></div></div>{aggiungi && <Aggiungi chiudi={() => setAggiungi(false)} />}</>
   const casella = (s: RigaLibreria) => <input type="checkbox" aria-label={`Seleziona ${s.titolo}`} checked={scelti.has(s.id)} onChange={(e) => tocca(s.id, e.target.checked, (e.nativeEvent as MouseEvent).shiftKey)} />
+  const fissate = righe.filter((r) => r.fissataIl !== undefined), altre = righe.filter((r) => r.fissataIl === undefined)
+  const lista = (righe: RigaLibreria[]) => filtro.griglia ? <ul className="griglia">{righe.map((s) => <li key={s.id}><A href={`/serie/${s.id}`}><span className="cop"><Copertina s={s} /></span><span className="tit">{s.titolo}</span></A><div className="sec"><Avanzamento s={s} /></div><Koma s={s} />{conPin(s) && <Pin s={s} dopo={rileggi} />}</li>)}</ul>
+    : <div className={`elenco ${scegli ? 'scegliendo' : ''}`}><ul>{righe.map((s) => <li key={s.id} className={`riga ${scelti.has(s.id) ? 'scelta' : ''}`}>{casella(s)}<A className="cop" href={`/serie/${s.id}`} tabIndex={-1} aria-hidden="true"><Copertina s={s} /></A>
+        <div className="testi-r"><div className="tit-r"><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}<div className="fonti-q">{s.siti.length > 0 ? <IconeFonti siti={s.siti} fonti={fonti?.fonti ?? []} indirizzi={s.indirizzi} serie={s.titolo} /> : <span className="sec">Senza sorgente</span>}{s.uscitoIl !== undefined && <span className="sec">Uscito {quando(s.uscitoIl)}</span>}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${votoScritto(s.voto)}`}><Ic n="stella" />{votoScritto(s.voto)}</span>}</div>
+        <div className="cap"><Avanzamento s={s} /><Koma s={s} /></div>{conPin(s) ? <Pin s={s} dopo={rileggi} /> : <span className="senza-pin" />}<Azione s={s} /></li>)}</ul></div>
   return <>
     <div className="fila"><h1>{filtro.stato === 'tutte' ? 'Tutte le serie' : STATI[filtro.stato]}</h1>{dati && <span className="et">{righe.length} serie</span>}<button className="b pieno spinge" onClick={() => setAggiungi(true)}><Ic n="piu" />Aggiungi manga</button></div>
     <ImportazioneAperta />
@@ -59,10 +67,8 @@ export function Libreria({ filtro }: { filtro: Filtro }) {
     </div>
     {errore && <Errore testo={errore} rileggi={rileggi} />}
     {!dati ? !errore && <Ossa /> : !righe.length ? <div className="vuoto"><h2>Nessuna serie trovata</h2><p>Prova con un altro titolo, anche alternativo, o togli i filtri.</p><button className="b bordo" onClick={() => vai('/' + inIndirizzo({ ...VUOTO, stato: 'tutte', griglia: filtro.griglia }), true)}>Mostra tutte le serie</button></div>
-      : filtro.griglia ? <ul className="griglia">{righe.map((s) => <li key={s.id}><A href={`/serie/${s.id}`}><span className="cop"><Copertina s={s} /></span><span className="tit">{s.titolo}</span></A><div className="sec"><Avanzamento s={s} /></div><Koma s={s} /></li>)}</ul>
-      : <div className={`elenco ${scegli ? 'scegliendo' : ''}`}><ul>{righe.map((s) => <li key={s.id} className={`riga ${scelti.has(s.id) ? 'scelta' : ''}`}>{casella(s)}<A className="cop" href={`/serie/${s.id}`} tabIndex={-1} aria-hidden="true"><Copertina s={s} /></A>
-        <div className="testi-r"><div className="tit-r"><A className="tit" href={`/serie/${s.id}`}>{s.titolo}</A><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}<div className="fonti-q">{s.siti.length > 0 ? <IconeFonti siti={s.siti} fonti={fonti?.fonti ?? []} indirizzi={s.indirizzi} serie={s.titolo} /> : <span className="sec">Senza sorgente</span>}{s.uscitoIl !== undefined && <span className="sec">Uscito {quando(s.uscitoIl)}</span>}</div></div><div className="voto-c">{s.voto !== undefined && <span className="voto" role="img" aria-label={`Voto ${votoScritto(s.voto)}`}><Ic n="stella" />{votoScritto(s.voto)}</span>}</div>
-        <div className="cap"><Avanzamento s={s} /><Koma s={s} /></div><Azione s={s} /></li>)}</ul></div>}
+      : !fissate.length ? lista(altre) : <><section aria-labelledby="fissate"><div className="sez"><Ic n="puntina" /><h2 id="fissate">Fissate</h2><span className="sec">{fissate.length}</span></div>{lista(fissate)}</section>
+        {altre.length > 0 && <section aria-labelledby="altre"><div className="sez"><h2 id="altre">Le altre</h2><span className="sec">{altre.length}</span></div>{lista(altre)}</section>}</>}
     {visibili.length > 0 && <div className="barra-scelta serie-scelte" role="toolbar" aria-label="Azioni sulle serie scelte"><b>{visibili.length} {visibili.length === 1 ? 'scelta' : 'scelte'}</b>
       <button className="b" disabled={attesa} aria-label="Cerca nuovi capitoli" onClick={aggiorna}><Ic n="riprova" /><span>Cerca nuovi</span></button>
       <button className="b" disabled={attesa} aria-label="Scarica i capitoli mancanti" onClick={() => setMancanti(visibili.map((r) => r.id))}><Ic n="scarica" /><span>Scarica i mancanti</span></button>

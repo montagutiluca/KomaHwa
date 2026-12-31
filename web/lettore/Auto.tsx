@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Ic } from '../base.tsx'
+import { creaSveglia } from './sveglia.ts'
 
 const POSTO = 'kh_barra'
 type Posto = { x: number; y: number } // 0..1 dello spazio libero: resta dentro lo schermo a ogni misura
@@ -11,7 +12,7 @@ export function useScorrimento(va: boolean, passo: number, arrivato: () => boole
   const v = useRef(passo); v.current = passo
   useEffect(() => {
     if (!va) return
-    let prima = performance.now(), y = scrollY, tenuto = false, giro = 0, sveglio: WakeLockSentinel | undefined, vivo = true
+    let prima = performance.now(), y = scrollY, tenuto = false, giro = 0
     const tieni = () => { tenuto = true }, lascia = () => { tenuto = false }
     const passoDopo = (t: number) => {
       const dt = Math.min(100, t - prima); prima = t
@@ -25,10 +26,21 @@ export function useScorrimento(va: boolean, passo: number, arrivato: () => boole
     }
     giro = requestAnimationFrame(passoDopo)
     addEventListener('touchstart', tieni, { passive: true }); addEventListener('touchend', lascia); addEventListener('touchcancel', lascia)
-    // Senza tocchi il telefono spegnerebbe lo schermo.
-    navigator.wakeLock?.request('screen').then((w) => { if (vivo) sveglio = w; else void w.release() }, () => {})
-    return () => { vivo = false; cancelAnimationFrame(giro); void sveglio?.release(); removeEventListener('touchstart', tieni); removeEventListener('touchend', lascia); removeEventListener('touchcancel', lascia) }
+    return () => { cancelAnimationFrame(giro); removeEventListener('touchstart', tieni); removeEventListener('touchend', lascia); removeEventListener('touchcancel', lascia) }
   }, [va])
+}
+
+const MOSSE = ['scroll', 'pointerdown', 'keydown'] as const
+/** Tiene acceso lo schermo mentre si legge. */
+export function useSchermoAcceso() {
+  useEffect(() => {
+    if (!navigator.wakeLock) return // serve HTTPS
+    const s = creaSveglia({ ora: Date.now, chiedi: () => navigator.wakeLock.request('screen') }), visibile = () => { if (document.visibilityState === 'visible') s.mossa(); else s.persa() }
+    s.mossa(); const t = setInterval(s.guarda, 30_000)
+    for (const m of MOSSE) addEventListener(m, s.mossa, { passive: true })
+    document.addEventListener('visibilitychange', visibile)
+    return () => { s.chiudi(); clearInterval(t); for (const m of MOSSE) removeEventListener(m, s.mossa); document.removeEventListener('visibilitychange', visibile) }
+  }, [])
 }
 
 export function BarraAuto({ va, passo, cambia, scegli, chiudi }: { va: boolean; passo: number; cambia(va: boolean): void; scegli(passo: number): void; chiudi(): void }) {

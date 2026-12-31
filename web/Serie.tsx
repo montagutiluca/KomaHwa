@@ -7,6 +7,8 @@ import { chiama, useDati, type Capitolo, type Scheda } from './api.ts'
 import { app } from './app.ts'
 import { A, ApriSito, capitoli as conta, Errore, Finestra, Ic, indirizzoLibreria, NOME_LINGUA, Ossa, peso, quando, useAvviso, useAzione, vai } from './base.tsx'
 import { CopertinaSerie } from './Copertine.tsx'
+import { Pin } from './Pin.tsx'
+import { Comprimi } from './Spazio.tsx'
 import { BottoneNomi, IconeFonti, Informazioni, useFonti } from './Nomi.tsx'
 import { gruppiPagine, quantiCapitoli, quantiDoppi } from './testi.ts'
 import { ConfrontoVisivo } from './ConfrontoVisivo.tsx'
@@ -34,7 +36,7 @@ function perLingua(c: Capitolo[]) {
 
 export function Serie({ id }: { id: number }) {
   const { dati: s, errore, rileggi } = useDati<Scheda>(`/api/serie/${id}`, ['serie', 'coda', 'fonti']), fonti = useFonti(), avviso = useAvviso(), { attesa, fai } = useAzione()
-  const [collega, setCollega] = useState(false), [elimina, setElimina] = useState(false), [occhio, setOcchio] = useState(false)
+  const [collega, setCollega] = useState(false), [elimina, setElimina] = useState(false), [occhio, setOcchio] = useState(false), [comprimi, setComprimi] = useState(false)
   useEffect(() => { if (!s) return; document.title = `${s.titolo} · KomaHwa`; return () => { document.title = 'KomaHwa' } }, [s?.titolo])
   const indietro = <A className="b" style={{ margin: '-8px 0 12px -14px' }} href={indirizzoLibreria()}><Ic n="indietro" />Libreria</A>
   if (!s) return <>{indietro}{errore ? <Errore testo={errore} rileggi={rileggi} /> : <Ossa />}</>
@@ -50,10 +52,11 @@ export function Serie({ id }: { id: number }) {
       <div><div className="tit-s"><h1>{s.titolo}</h1><BottoneNomi s={s} /></div>{s.nomi.length > 0 && <p className="alt-r">{s.nomi.join(' · ')}</p>}{s.collegamenti.length > 0 && <div className="fonti-q"><IconeFonti siti={s.collegamenti.map((c) => c.sito)} fonti={fonti} indirizzi={Object.fromEntries(s.collegamenti.map((c) => [c.sito, c.indirizzo]))} serie={s.titolo} /></div>}
         <div className="fila serie-azioni">{pronto && <A className="b pieno" href={`/leggi/${id}/${pronto.id}`}><Ic n="leggi" />{letto || (s.riprendi && (s.riprendi.pagina > 0 || s.riprendi.frazione > 0)) ? 'Continua dal' : 'Leggi il'} cap. {pronto.numero}</A>}
           <select aria-label="Stato" value={s.stato} onChange={(e) => void modifica({ stato: e.target.value as StatoLettura })}>{Object.entries(STATI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          {(s.fissabile || s.fissataIl !== null) && <Pin s={s} testo dopo={rileggi} />}
           <button className="b bordo" onClick={aggiorna} disabled={attesa} aria-busy={attesa}><Ic n="riprova" />Cerca nuovi capitoli</button></div></div>
       <div className="resto">
         <div className="campi"><Sorgente s={s} rileggi={rileggi} collega={() => setCollega(true)} guarda={() => setOcchio(true)} /><Lingue s={s} rileggi={rileggi} /></div>
-        <dl className="dati"><div><dt>Letto fino al</dt><dd>{letto ? `Capitolo ${letto.numero}` : 'Da iniziare'}</dd></div><div><dt>Nell’archivio</dt><dd>{conta(presi)}{s.byte > 0 && `, ${peso(s.byte)}`}</dd></div>
+        <dl className="dati"><div><dt>Letto fino al</dt><dd>{letto ? `Capitolo ${letto.numero}` : 'Da iniziare'}</dd></div><div><dt>Nell’archivio</dt><dd>{conta(presi)}{s.byte > 0 && <>, {peso(s.byte)}<button className="b bordo" style={{ display: 'flex', marginTop: 6 }} onClick={() => setComprimi(true)}><Ic n="comprimi" />Comprimi…</button></>}</dd></div>
           <div><dt id="d-voto">Voto</dt><dd><select aria-labelledby="d-voto" value={s.voto ?? ''} onChange={(e) => void modifica({ voto: e.target.value ? +e.target.value : null })}><option value="">Non dato</option>{VOTI.map((v) => <option key={v} value={v}>{votoScritto(v)}</option>)}</select></dd></div>
           <div><dt id="d-scarica">Scarica</dt><dd><select aria-labelledby="d-scarica" value={s.scarica} onChange={(e) => void modifica({ scarica: e.target.value as ModoScarica })}><option value="nuovi">Solo i nuovi</option><option value="tutto">Tutti</option><option value="avvisa">Nessuno, avvisa</option></select></dd></div></dl>
         {s.collegamenti.length === 0 && <div className="nota" style={{ marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}><Ic n="attenzione" /><span style={{ flex: '1 1 240px' }}>Questa serie non ha una sorgente: collegane una per vedere i capitoli. L’avanzamento resta.</span><button className="b bordo" onClick={() => setCollega(true)}>Cerca una sorgente</button></div>}
@@ -64,7 +67,7 @@ export function Serie({ id }: { id: number }) {
           <label className="etichetta" htmlFor="note" style={{ display: 'block', marginTop: 16 }}>Note</label><textarea id="note" key={s.note} defaultValue={s.note ?? ''} rows={3} maxLength={5000} onBlur={(e) => { const v = e.target.value.trim() || null; if (v !== s.note) void modifica({ note: v }) }} />
           <button className="b rosso" style={{ marginTop: 14 }} onClick={() => setElimina(true)}><Ic n="cestino" />Togli dalla libreria</button></section>
       </div></div></div>
-    {collega && <Aggiungi chiudi={() => setCollega(false)} collega={s} />}{occhio && <ConfrontoVisivo s={s} rileggi={rileggi} chiudi={() => setOcchio(false)} />}{elimina && <Elimina s={s} presi={presi} chiudi={() => setElimina(false)} />}
+    {collega && <Aggiungi chiudi={() => setCollega(false)} collega={s} />}{occhio && <ConfrontoVisivo s={s} rileggi={rileggi} chiudi={() => setOcchio(false)} />}{comprimi && <Comprimi serie={[id]} chiudi={() => setComprimi(false)} />}{elimina && <Elimina s={s} presi={presi} chiudi={() => setElimina(false)} />}
   </>
 }
 

@@ -60,6 +60,17 @@ CREATE UNIQUE INDEX collegamento_sito ON collegamento (serie, sito)`,
 'ALTER TABLE collegamento ADD COLUMN copertina TEXT',
 // 9: il capitolo ha perso delle parti per sempre, con il ritaglio o l'eliminazione di una pagina
 'ALTER TABLE copia ADD COLUMN ritagliata INTEGER NOT NULL DEFAULT 0',
+// 10: tutti i nomi che dà quel sito (JSON), per toglierli insieme alla sorgente
+'ALTER TABLE collegamento ADD COLUMN nomi TEXT',
+// 11: le serie fissate in cima. Il pin si toglie da solo quando non resta nulla da leggere (come lo conta la libreria) o se la serie si mette da parte.
+`ALTER TABLE serie ADD COLUMN fissataIl INTEGER;
+CREATE TRIGGER pin_stato AFTER UPDATE OF stato ON serie WHEN NEW.fissataIl IS NOT NULL AND NEW.stato NOT IN ('lettura', 'daLeggere') BEGIN UPDATE serie SET fissataIl = NULL WHERE id = NEW.id; END;
+CREATE TRIGGER pin_letta AFTER UPDATE OF lettoIl, scartatoIl ON capitolo WHEN EXISTS (SELECT 1 FROM serie WHERE id = NEW.serie AND fissataIl IS NOT NULL) BEGIN
+  UPDATE serie SET fissataIl = NULL WHERE id = NEW.serie AND NOT EXISTS (SELECT 1 FROM capitolo c JOIN copia k ON k.capitolo = c.id WHERE c.serie = NEW.serie AND c.scartatoIl IS NULL AND instr(serie.lingue, k.lingua)
+    AND c.ordine > coalesce((SELECT max(ordine) FROM capitolo WHERE serie = NEW.serie AND lettoIl IS NOT NULL AND scartatoIl IS NULL), -1)); END`,
+// 12: compressione. `resa`: quanto rendeva la pagina scaricata, in byte di JPEG, così il voto della sorgente non cambia. `lasciata`: ricomprimerla non conviene.
+`ALTER TABLE pagina ADD COLUMN resa INTEGER; ALTER TABLE pagina ADD COLUMN lasciata INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE comprimi (copia INTEGER PRIMARY KEY REFERENCES copia ON DELETE CASCADE, auto INTEGER NOT NULL, originali TEXT NOT NULL CHECK (originali IN ('cestino','elimina')), aggiuntaIl INTEGER NOT NULL)`,
 ]
 
 /** La struttura che questo programma conosce. */

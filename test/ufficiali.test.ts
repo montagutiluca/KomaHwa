@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { numeraEpisodi } from '../fonti/episodi.ts'
-import { creaTapas } from '../fonti/tapas.ts'
 import { creaMappa } from '../fonti/episodi.ts'
 import { catturaTappytoon, creaTappytoon } from '../fonti/tappytoon.ts'
 import { catturaWebtoon, creaWebtoon } from '../fonti/webtoon.ts'
@@ -16,35 +15,6 @@ test('numeri degli episodi: dal titolo se sono in ordine, altrimenti la posizion
   assert.deepEqual(numeraEpisodi(['[Season 1] Ep. 0', '[Season 1] Ep. 1', '[Season 2] Ep. 1'], [1, 2, 4]), ['1', '2', '4'])
   assert.deepEqual(numeraEpisodi(['Episode 1', 'Episode 2', 'Episode 1']), ['1', '2', '3']); assert.deepEqual(numeraEpisodi([]), [])
   assert.deepEqual(numeraEpisodi(['Episode 1', 'Episode 2', 'Episode 3 (Finale)', 'Special Episode 1', 'Special Episode 2 (End)']), ['1', '2', '3', '4', '5']); assert.deepEqual(numeraEpisodi(['Episode 1', 'Episode 2', 'Back on May 5']), ['1', '2', '2.1'])
-})
-
-// ---- Tapas
-const TS = 'https://tapas.io/series/paper-tiger-bakery/info', elenco = (page: number, sort = '') => `https://tapas.io/series/777/episodes?page=${page}&sort=OLDEST&max_limit=20${sort}`
-const tapasSerie = (n = 3) => `<meta property="og:image" content="https://us-a.tapas.io/sa/aa/cop.jpg" /><meta property="al:android:url" content="tapastic://series/777/info"><a class="title" href="/series/paper-tiger-bakery/info">Paper Tiger&#39;s Bakery</a><p class="episode-cnt">${n} episodes</p>`
-const voce = (id: number, t: string, chiuso: '' | 'pay' | 'wuf' = '') => `<li class="js-tiara-tracking body__item" data-href="/episode/${id}" data-id="${id}"><div class="thumb__overlay js-thumb-overlay ${chiuso && 'thumb__overlay--locked'}"></div><a class="info__label">Episode ${id}</a><a class="info__title">${t}</a>${chiuso === 'wuf' ? '<i class="sp2-ico-clock-10"></i>' : ''}</li>`
-const pezzo = (body: string, has_next: boolean) => JSON.stringify({ code: 200, data: { pagination: { has_next }, body } })
-const mappa = (...s: string[]) => `<urlset>${s.map((x) => `<url><loc>https://tapas.io/series/${x}</loc></url>`).join('')}</urlset>`
-const TAPAS = { [TS]: tapasSerie(), [elenco(1)]: pezzo(voce(11, 'Episode 0') + voce(12, 'Episode 1', 'wuf'), true), [elenco(2)]: pezzo(voce(13, 'Episode 2', 'pay'), false), 'https://tapas.io/sitemap-comic.xml': mappa('paper-tiger-bakery', 'tiger-lily', '123') }
-test('Tapas: serie, e capitoli gratuiti distinti da quelli a pagamento o con attesa', async () => {
-  const { rete } = finta(TAPAS), s = creaTapas(rete, () => ORA)
-  assert.equal(s.riconosci(TS), 'paper-tiger-bakery'); assert.equal(s.riconosci('https://tapas.io/series/paper-tiger-bakery'), 'paper-tiger-bakery'); assert.equal(s.riconosci('https://tapas.io/episode/11'), null)
-  assert.deepEqual(await s.serie('paper-tiger-bakery'), { sito: 'tapas', ref: 'paper-tiger-bakery', titolo: 'Paper Tiger\'s Bakery', titoliAlt: [], copertina: 'https://us-a.tapas.io/sa/aa/cop.jpg', indirizzo: TS })
-  assert.deepEqual((await s.capitoli('paper-tiger-bakery')).map((c) => [c.ref, c.numero, c.accesso]), [['11', '0', 'libero'], ['12', '1', 'registrazione'], ['13', '2', 'pagamento']])
-  await assert.rejects(s.serie('../x'), { motivo: 'formato' })
-})
-test('Tapas: se il numero di episodi non cambia l’elenco non si rilegge, per un giorno', async () => {
-  let ora = ORA; const { rete, richieste } = finta(TAPAS), s = creaTapas(rete, () => ora)
-  await s.capitoli('paper-tiger-bakery'); assert.equal(richieste.length, 3); assert.equal((await s.capitoli('paper-tiger-bakery')).length, 3); assert.equal(richieste.length, 4)
-  ora += 25 * 3600_000; await s.capitoli('paper-tiger-bakery'); assert.equal(richieste.length, 7)
-})
-test('Tapas: la ricerca usa la mappa del sito, mai la pagina di ricerca', async () => {
-  const { rete, richieste } = finta(TAPAS), s = creaTapas(rete, () => ORA)
-  assert.deepEqual((await s.cerca('Paper TIGER')).map((x) => x.ref), ['paper-tiger-bakery']); assert.deepEqual(await s.cerca('zebra'), []); assert.equal(richieste.length, 2)
-})
-test('Tapas: pagine del capitolo; se è chiuso lo si dice', async () => {
-  const img = (n: number) => `<img class="content__img js-lazy" data-src="https://us-a.tapas.io/pc/a-${n}.jpg?__token__=exp=1~hmac=a&amp;b=2">`
-  const s = creaTapas(finta({ 'https://tapas.io/episode/11': img(0) + img(1), 'https://tapas.io/episode/13': '<div class="js-episode-viewer"></div>' }).rete, () => ORA)
-  assert.deepEqual(await s.pagine('11'), [0, 1].map((n) => ({ url: `https://us-a.tapas.io/pc/a-${n}.jpg?__token__=exp=1~hmac=a&b=2` }))); await assert.rejects(s.pagine('13'), /a pagamento/)
 })
 
 // ---- Webtoon

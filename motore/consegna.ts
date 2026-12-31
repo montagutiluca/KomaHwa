@@ -38,7 +38,7 @@ type Capitolo = Extract<PaginaVista, { tipo: 'capitolo' }>
 type Aperta = { sito: Sito; p: Capitolo; arrivate: Set<number>; ultima: number; chiude?: Promise<Salvato | { mancano: number[] }> }
 const ORA = 3600_000, PAGINE = 500, APERTE = 10
 
-export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, ora, cartella, archiviato, aggiorna }: { aggiorna(serie: number): Promise<{ nuovi: number[] }>; archiviato(serie: number, lingua: Lingua): void; db: DatabaseSync; archivio: Archivio; libreria: Libreria; coda: Pick<Coda, 'togli'>; fonti: Fonti; copertine: Copertine; ora(): number; cartella: string }): Consegna {
+export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, ora, cartella, archiviato, aggiorna }: { aggiorna(serie: number): Promise<{ nuovi: number[] }>; archiviato(serie: number, lingua: Lingua, copia: number): void; db: DatabaseSync; archivio: Archivio; libreria: Libreria; coda: Pick<Coda, 'togli'>; fonti: Fonti; copertine: Copertine; ora(): number; cartella: string }): Consegna {
   const aperte = new Map<string, Aperta>(), qui = (id: string, n?: number) => n === undefined ? join(cartella, id) : join(cartella, id, String(n))
   const cattura = (s: Sito) => { const c = fonti.cattura(s); if (!c) throw new ErroreUtente('Questo sito non si salva a mano'); return c }
   /** Il numero di un capitolo già in elenco vale più di quello scritto nella pagina, dove manca il resto dell'elenco. */
@@ -92,7 +92,7 @@ export function creaConsegna({ db, archivio, libreria, coda, fonti, copertine, o
     } catch (e) { await k.annulla(); throw e }
     // Chi aspettava lo stesso capitolo da un'altra sorgente ne farebbe un doppione.
     for (const x of db.prepare("SELECT id FROM copia WHERE capitolo = ? AND lingua = ? AND stato IN ('in coda', 'errore')").all(copia.capitolo, c.lingua ?? 'en')) coda.togli(Number(x.id))
-    archiviato(serie, c.lingua ?? 'en')
+    archiviato(serie, c.lingua ?? 'en', copia.copia)
     await butta(id); return { ...copia, serie, ...await conCopertina(serie, a.sito) }
   }
 

@@ -32,6 +32,8 @@ export interface Archivio {
   salvaSerie(serie: SerieArchivio): Promise<void>
   /** Mette al posto di una pagina la sua nuova immagine; una copia dell'originale finisce prima nel Cestino. */
   sostituisci(percorso: string, b: Uint8Array, indice: number): Promise<PaginaSalvata>
+  /** Scrive accanto a una pagina la sua versione AVIF, anche in più parti. L'originale resta dov'è: lo toglie chi chiama, quando tutto è registrato. */
+  affianca(percorso: string, parti: Uint8Array[]): Promise<PaginaSalvata[]>
   /** Elimina un file già messo al sicuro nel Cestino. */
   scarta(percorso: string): Promise<void>
   spazioLibero(): Promise<number>
@@ -47,7 +49,8 @@ export class ErroreArchivio extends Error { override name = 'ErroreArchivio' }
 // Il segno distingue l'archivio vero da una cartella vuota rimasta al suo posto (disco o NAS scollegato).
 const SEGNO = '.komahwa', PARZIALE = '.parziale-', CESTINO = '.cestino'
 const ESTENSIONI = { jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif', avif: 'avif' }
-const FILE_PAGINA = /^\d{3,}\.(jpg|png|webp|gif|avif)$/
+// La lettera è di una pagina altissima divisa in parti: 012a, 012b.
+const FILE_PAGINA = /^\d{3,}[a-z]?\.(jpg|png|webp|gif|avif)$/
 
 export function nomeCapitolo(numero: string, sito: Sito, lingua: Lingua = 'en'): string {
   return `${numeroLungo(numero)} [${sito}${lingua === 'en' ? '' : ' ' + lingua}]`
@@ -180,6 +183,22 @@ export function creaArchivio(cartella: string, cestinoDiSistema?: (percorso: str
       } finally { for (const x of [nuovo, copia]) await rm(x, { force: true, maxRetries: 5 }) }
       return { file, larghezza: m.larghezza, altezza: m.altezza, impronta: createHash('sha256').update(b).digest('hex'), byte: b.length }
     },
+    async affianca(percorso, parti) {
+      const vecchio = dentro(percorso); await richiedi()
+      const qui = dirname(vecchio), base = percorso.slice(percorso.lastIndexOf('/') + 1).replace(/\.\w+$/, ''), fatte: PaginaSalvata[] = []
+      if (parti.length > 26 || (parti.length > 1 && !/^\d+$/.test(base)) || /\.avif$/.test(percorso)) throw new ErroreArchivio('Questa pagina non si può convertire')
+      for (const [i, b] of parti.entries()) {
+        const m = misura(b); if (m?.tipo !== 'avif') throw new ErroreArchivio('L’immagine ricevuta non è un AVIF valido')
+        const file = `${base}${parti.length > 1 ? String.fromCharCode(97 + i) : ''}.avif`, nuovo = join(qui, `${base}.${randomUUID()}.tmp`), impronta = createHash('sha256').update(b).digest('hex')
+        try {
+          await writeFile(nuovo, b)
+          if (createHash('sha256').update(await readFile(nuovo)).digest('hex') !== impronta) throw new ErroreArchivio('La pagina convertita non si è scritta bene: l’originale resta al suo posto')
+          await sposta(nuovo, join(qui, file))
+        } finally { await rm(nuovo, { force: true, maxRetries: 5 }) }
+        fatte.push({ file, larghezza: m.larghezza, altezza: m.altezza, impronta, byte: b.length })
+      }
+      return fatte
+    },
     async scarta(percorso) { const p = dentro(percorso); await richiedi(); await rm(p, { force: true, maxRetries: 5 }) },
 
     async riconosciRitagli(db) {
@@ -306,7 +325,7 @@ function rigaCopia(db: DatabaseSync, serie: number, cartella: string, d: DatiCap
 export function registraPagine(db: DatabaseSync, copia: number, cartella: string, d: DatiCapitolo): void {
   transazione(db, () => {
     db.prepare('DELETE FROM pagina WHERE copia = ?').run(copia)
-    const ids = d.pagine.map((p, i) => db.prepare('INSERT INTO pagina (copia, ordine, file, larghezza, altezza, impronta, byte) VALUES (?, ?, ?, ?, ?, ?, ?)').run(copia, i, p.file, p.larghezza, p.altezza, p.impronta, p.byte ?? 0).lastInsertRowid)
+    const ids = d.pagine.map((p, i) => db.prepare('INSERT INTO pagina (copia, ordine, file, larghezza, altezza, impronta, byte, resa) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(copia, i, p.file, p.larghezza, p.altezza, p.impronta, p.byte ?? 0, p.resa ?? null).lastInsertRowid)
     for (const t of d.tagli ?? []) if (ids[t.pagina] !== undefined) db.prepare('INSERT INTO taglio (pagina, da, a) VALUES (?, ?, ?)').run(ids[t.pagina]!, t.da, t.a)
     db.prepare("UPDATE copia SET stato = 'archiviata', cartella = ?, ritagliata = ? WHERE id = ?").run(cartella, d.ritagliato ? 1 : 0, copia)
     db.prepare('DELETE FROM coda WHERE copia = ?').run(copia)

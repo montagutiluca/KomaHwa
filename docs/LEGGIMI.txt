@@ -1,4 +1,4 @@
-KOMAHWA 1.3
+KOMAHWA 1.4
 Segue, legge e archivia manga e manhwa sul tuo PC.
 Serve Windows 10 o 11 a 64 bit.
 
@@ -8,26 +8,34 @@ Le istruzioni complete, con le immagini, sono in
 
 SE HAI GIÀ UNA VERSIONE PRECEDENTE
 
-Apri KomaHwa-1.3.2-installa.exe sopra la versione che hai: se
+Apri KomaHwa-1.4.0-installa.exe sopra la versione che hai: se
 KomaHwa è aperto si chiude da solo. Libreria, voti, punto di lettura
 e capitoli restano.
 
-Cosa cambia nella 1.3.2:
-- Corretto un errore della 1.3.1: il controllo sull'ordine delle
-  pagine scambiava per mescolati alcuni capitoli giusti di Atsumaru e
-  fermava tutti i suoi download. Riprendono da soli.
-- Un capitolo davvero in disordine non blocca più gli altri: KomaHwa
-  aspetta un'ora, passa al successivo e lo riprova il giorno dopo.
+Cosa cambia nella 1.4:
+- "Impostazioni, Spazio" alleggerisce i capitoli già salvati: le pagine
+  JPEG e PNG diventano AVIF e a occhio non cambiano. I capitoli nuovi e
+  quelli ritagliati si convertono da soli, un po' alla volta; puoi
+  spegnerlo nella stessa pagina. Gli originali vanno nel Cestino di
+  Windows: svuotalo per liberare lo spazio.
+- I download partono dai capitoli nuovi delle serie che stai leggendo
+  e la pagina Download li raggruppa per serie.
+- La puntina fissa una serie in cima alla libreria.
+- In Novità, "In arrivo" stima i giorni dei prossimi capitoli.
+- Le statistiche, dal pulsante con le barre in alto: capitoli letti,
+  serie più lette e spazio occupato.
+- Mentre leggi lo schermo resta acceso.
+- Due siti in più, automatici: Weeb Central e Aqua Manga. Se una serie
+  è sia su Atsumaru sia su Aqua Manga, con la stessa qualità, i due si
+  dividono i capitoli arretrati.
+- Tolti Tapas, che chiude, Thunder Scans e Violet Scans, che non si
+  possono più usare. I capitoli già salvati restano.
+- Togliendo un sito da una serie spariscono anche i nomi che aveva dato.
 
-Cosa era cambiato nella 1.3.1:
+Cosa era cambiato nella 1.3.1 e 1.3.2:
 - Atsumaru a volte manda le pagine di un capitolo in disordine: ora
-  KomaHwa se ne accorge e non le salva.
-- I download da Atsumaru vanno più piano, per non farsi bloccare dal
-  sito. Un capitolo lungo può richiedere qualche minuto.
-
-I capitoli di Atsumaru già salvati non cambiano. Se in uno le pagine
-sono in disordine, segnala serie e numero del capitolo a chi ti ha
-dato KomaHwa.
+  KomaHwa se ne accorge, non le salva e riprova il giorno dopo.
+- I download da Atsumaru vanno più piano, per non farsi bloccare.
 
 Cosa era cambiato nella 1.3:
 - La libreria si copia da sola una volta al giorno: per tornare
@@ -41,9 +49,8 @@ Cosa era cambiato nella 1.3:
   le forbici, se l'hai ritagliata.
 
 Cosa era cambiato nella 1.2:
-- Tre siti in più: Tapas, automatico; Webtoon e Tappytoon, dove
-  ricerca e nuovi capitoli sono automatici ma il capitolo si salva
-  a mano.
+- Due siti in più: Webtoon e Tappytoon, dove ricerca e nuovi capitoli
+  sono automatici ma il capitolo si salva a mano.
 - La ricerca prova anche gli altri nomi della serie e mostra sito per
   sito a che punto è.
 - Da Kenmei puoi importare la tua lista (file CSV): KomaHwa cerca le
@@ -60,7 +67,7 @@ Cosa era cambiato nella 1.2:
 
 INSTALLARE
 
-1. Apri KomaHwa-1.3.2-installa.exe.
+1. Apri KomaHwa-1.4.0-installa.exe.
 2. Windows può mostrare "PC protetto da Windows", perché il programma
    non ha una firma a pagamento. Se il file ti è arrivato direttamente
    da chi conosci, premi "Ulteriori informazioni" e poi "Esegui comunque".

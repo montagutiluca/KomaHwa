@@ -22,3 +22,10 @@ export function piuDefinita(c: { sito: string; larghezza: number; altezza: numbe
   const [a, b] = c.map((x) => ({ sito: x.sito, punti: x.larghezza * x.altezza })).sort((x, y) => y.punti - x.punti)
   return a && b && a.punti > b.punti ? a.sito : undefined
 }
+
+/** Un tempo a occhio: con `ancora`, quanto manca. */
+export function durata(s: number, ancora = false): string {
+  const m = Math.max(1, Math.round(s / 60)), mezze = Math.round(m / 30), h = mezze >> 1
+  const t = m < 50 ? m === 1 ? 'un minuto' : `${m > 10 ? Math.round(m / 5) * 5 : m} minuti` : `${h === 1 ? 'un’ora' : `${h} ore`}${mezze % 2 ? ' e mezza' : ''}`
+  return ancora ? `ancora ${t} circa` : `ci vuole circa ${t}`
+}

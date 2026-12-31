@@ -32,7 +32,7 @@ export function creaAtsumaru(rete: Rete): Sorgente {
   const scheda = (ref: string) => dati<{ mangaPage: Scheda & { scanlators?: { id: string; name: string }[]; chapters?: { id: string; createdAt?: number }[] } }>('/api/manga/page?id=' + ref, (v) => typeof v?.mangaPage?.title === 'string').then((v) => v.mangaPage)
 
   return {
-    sito: 'atsumaru', domini, pausa: PAUSA_PAGINE,
+    sito: 'atsumaru', domini, pausa: PAUSA_PAGINE, aiuta: ['aqua'],
     riconosci: (u) => /^https:\/\/(?:www\.)?atsu\.moe\/(?:manga|read)\/([\w-]+)(?:[/?#]|$)/.exec(u.trim())?.[1] ?? null,
     async cerca(t) {
       const q = new URLSearchParams({ q: t.trim(), query_by: 'title,englishTitle,otherNames', per_page: '20', include_fields: 'id,title,englishTitle,otherNames,poster,posterSmall,medium', filter_by: 'hidden:!=true' })

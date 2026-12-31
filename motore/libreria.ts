@@ -8,7 +8,7 @@ import { transazione } from './db.ts'
 export type StatoLettura = 'lettura' | 'daLeggere' | 'pausa' | 'completata' | 'abbandonata'
 export type ModoScarica = 'tutto' | 'nuovi' | 'avvisa'
 export type FiltroLibreria = { stato?: StatoLettura; etichette?: string[]; sito?: Sito; testo?: string; soloDaLeggere?: boolean; ordine: 'uscita' | 'lettura' | 'titolo' | 'voto' }
-export type RigaLibreria = { id: number; titolo: string; titoliAlt: string[]; /** come la chiamano le fonti in uso, se in modo diverso dal titolo */ nomi: string[]; stato: StatoLettura; voto?: number; etichette: string[]; siti: Sito[]; lingue: Lingua[]; copertina?: string; letto?: string; ultimo?: string; daLeggere: number; /** da leggere e già nell'archivio */ pronti: number; archiviati: number; /** l'ultimo capitolo aperto non è finito */ aMeta?: 1; scarica: ModoScarica; /** la pagina della serie su ogni sito */ indirizzi: Record<Sito, string>; lettoIl?: number; uscitoIl?: number }
+export type RigaLibreria = { id: number; titolo: string; titoliAlt: string[]; /** come la chiamano le fonti in uso, se in modo diverso dal titolo */ nomi: string[]; stato: StatoLettura; voto?: number; /** in cima alla libreria, da quando */ fissataIl?: number; etichette: string[]; siti: Sito[]; lingue: Lingua[]; copertina?: string; letto?: string; ultimo?: string; daLeggere: number; /** da leggere e già nell'archivio */ pronti: number; archiviati: number; /** l'ultimo capitolo aperto non è finito */ aMeta?: 1; scarica: ModoScarica; /** la pagina della serie su ogni sito */ indirizzi: Record<Sito, string>; lettoIl?: number; uscitoIl?: number }
 export type Piattaforma = { sito: Sito; lingua: Lingua; totale: number; liberi: number; aPagamento: number; registrazione: number; archiviati: number; ultimo?: string; ultimoLibero?: string }
 export interface Libreria {
   aggiungi(t: SerieTrovata, scarica: ModoScarica, lingue?: Lingua[]): number
@@ -17,6 +17,10 @@ export interface Libreria {
   completa(serie: number, t: SerieTrovata): void
   /** Il titolo mostrato, fra quelli che la serie ha già. */
   scegliTitolo(serie: number, titolo: string): void
+  /** In cima alla libreria. `dal` la rimette al posto di prima, per annullare. */
+  fissa(serie: number, si: boolean, dal?: number): void
+  /** Ha capitoli da leggere ed è in lettura o da leggere. */
+  fissabile(serie: number): boolean
   /** Letti tutti i capitoli fino a `numero`, anche quelli che si conosceranno dopo. Non torna mai indietro: false se si era già lì. */
   lettoFino(serie: number, numero: string, quando: number): boolean
   /** Una serie della libreria con uno dei titoli di `t` e non ancora collegata a quel sito. */
@@ -24,7 +28,9 @@ export interface Libreria {
   /** Un solo capitolo, salvato a mano: non conta come uscita e non dice nulla sugli altri. */
   registra(serie: number, sito: Sito, c: CapitoloTrovato): { capitolo: number; copia: number }
   /** Smette di seguire la serie da quel sito: ciò che è già nell'archivio resta. Dà il riferimento, per poterla ricollegare. */
-  scollega(serie: number, sito: Sito): string
+  scollega(serie: number, sito: Sito, /** il sito non è più una fonte, ma i nomi che dava sono giusti */ tieniNomi?: boolean): string
+  /** Toglie un sito deprecato da ogni serie che ne ha un altro. Restituisce quante. */
+  togliSito(sito: Sito): number
   /** `nuovi`: capitoli diventati gratuiti in una lingua scelta, dopo il primo aggiornamento della sorgente. Tutte le sorgenti in una volta: così si accoda la copia migliore. */
   aggiorna(serie: number, trovati: { sito: Sito; capitoli: CapitoloTrovato[] }[]): { nuovi: number[] }
   aggiornaCapitoli(serie: number, sito: Sito, c: CapitoloTrovato[]): { nuovi: number[] }
@@ -54,6 +60,7 @@ export function titoliDi(db: DatabaseSync): Map<string, { id: number; titolo: st
   return m
 }
 
+const FISSABILI: StatoLettura[] = ['lettura', 'daLeggere']
 /** Fino all'avanzamento importato il capitolo nasce già letto. */
 const NUOVO = 'INSERT OR IGNORE INTO capitolo (serie, numero, ordine, titolo, uscitoIl, lettoIl) SELECT id, ?2, ?3, ?4, ?5, iif(?3 <= lettoFino, lettoFinoIl, NULL) FROM serie WHERE id = ?1'
 
@@ -73,7 +80,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
     })
   }
   function completa(serie: number, t: SerieTrovata) {
-    db.prepare('UPDATE collegamento SET titolo = ?1, info = coalesce(?2, info), infoIl = iif(?2 IS NULL, infoIl, ?3), copertina = coalesce(?7, copertina) WHERE serie = ?4 AND sito = ?5 AND ref = ?6').run(t.titolo, t.info ? JSON.stringify(t.info) : null, ora(), serie, t.sito, t.ref, t.copertina ?? null)
+    db.prepare('UPDATE collegamento SET titolo = ?1, info = coalesce(?2, info), infoIl = iif(?2 IS NULL, infoIl, ?3), copertina = coalesce(?7, copertina), nomi = ?8 WHERE serie = ?4 AND sito = ?5 AND ref = ?6').run(t.titolo, t.info ? JSON.stringify(t.info) : null, ora(), serie, t.sito, t.ref, t.copertina ?? null, JSON.stringify([t.titolo, ...t.titoliAlt]))
     unisci(serie, t)
   }
   function unisci(serie: number, t: SerieTrovata) {
@@ -93,6 +100,17 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
       if (!alt.includes(titolo)) throw new ErroreUtente('Scegli uno dei nomi della serie')
       db.prepare('UPDATE serie SET titolo = ?, titoliAlt = ? WHERE id = ?').run(titolo, JSON.stringify([prima, ...alt.filter((x) => x !== titolo)]), serie)
     },
+    fissabile(serie) {
+      return !!db.prepare(`SELECT 1 FROM serie s JOIN capitolo c ON c.serie = s.id JOIN copia k ON k.capitolo = c.id WHERE s.id = ?1 AND s.stato IN ('lettura', 'daLeggere') AND c.scartatoIl IS NULL AND instr(s.lingue, k.lingua)
+        AND c.ordine > coalesce((SELECT max(ordine) FROM capitolo WHERE serie = ?1 AND lettoIl IS NOT NULL AND scartatoIl IS NULL), -1) LIMIT 1`).get(serie)
+    },
+    fissa(serie, si, dal) {
+      const s = db.prepare('SELECT stato FROM serie WHERE id = ?').get(serie)
+      if (!s) throw new ErroreUtente('La serie non esiste')
+      if (si && !FISSABILI.includes(s.stato as StatoLettura)) throw new ErroreUtente('Si fissano solo le serie in lettura o da leggere')
+      if (si && !libreria.fissabile(serie)) throw new ErroreUtente('Questa serie non ha nulla da leggere')
+      db.prepare('UPDATE serie SET fissataIl = ? WHERE id = ?').run(si ? dal ?? ora() : null, serie)
+    },
     lettoFino: (serie, numero, quando) => transazione(db, () => {
       const n = numeroPulito(numero), ordine = Number.parseFloat(n) || 0
       if (ordine <= (db.prepare('SELECT max(ordine) n FROM capitolo WHERE serie = ? AND lettoIl IS NOT NULL').get(serie)!.n as number ?? -1)) return false
@@ -111,10 +129,15 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
         ON CONFLICT (capitolo, sito, gruppo, lingua) DO UPDATE SET ref = excluded.ref, indirizzo = excluded.indirizzo, accesso = 'libero'`).run(capitolo, ...chiave, c.ref, c.indirizzo)
       return { capitolo, copia: db.prepare('SELECT id FROM copia WHERE capitolo = ? AND sito = ? AND gruppo = ? AND lingua = ?').get(capitolo, ...chiave)!.id as number }
     }),
-    scollega(serie, sito) {
+    togliSito(sito) {
+      const serie = db.prepare('SELECT serie FROM collegamento a WHERE sito = ?1 AND EXISTS (SELECT 1 FROM collegamento b WHERE b.serie = a.serie AND b.sito <> ?1)').all(sito)
+      for (const s of serie) libreria.scollega(Number(s.serie), sito, true)
+      return serie.length
+    },
+    scollega(serie, sito, tieniNomi = false) {
       const aspettavano = db.prepare("SELECT k.capitolo, k.lingua FROM copia k JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ? AND k.sito = ? AND k.stato IN ('in coda', 'errore')").all(serie, sito) as { capitolo: number; lingua: Lingua }[]
       const ref = transazione(db, () => {
-        const l = db.prepare('SELECT ref FROM collegamento WHERE serie = ? AND sito = ?').get(serie, sito), miei = 'capitolo IN (SELECT id FROM capitolo WHERE serie = ?)'
+        const l = db.prepare('SELECT ref, titolo, nomi FROM collegamento WHERE serie = ? AND sito = ?').get(serie, sito), miei = 'capitolo IN (SELECT id FROM capitolo WHERE serie = ?)'
         if (!l) throw new ErroreUtente('Questa sorgente non è collegata alla serie')
         if (!db.prepare('SELECT 1 FROM collegamento WHERE serie = ? AND sito <> ?').get(serie, sito)) throw new ErroreUtente('È l’unica sorgente della serie: prima collegane un’altra')
         if (db.prepare(`SELECT 1 FROM copia WHERE ${miei} AND sito = ? AND stato = 'in corso'`).get(serie, sito)) throw new ErroreUtente('Un capitolo di questa sorgente è in corso di download: aspetta che finisca')
@@ -122,6 +145,12 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
         db.prepare('DELETE FROM capitolo WHERE serie = ? AND lettoIl IS NULL AND scartatoIl IS NULL AND NOT EXISTS (SELECT 1 FROM copia WHERE capitolo = capitolo.id)').run(serie)
         db.prepare('DELETE FROM collegamento WHERE serie = ? AND sito = ?').run(serie, sito); db.prepare('DELETE FROM qualita WHERE serie = ? AND sito = ?').run(serie, sito)
         db.prepare('UPDATE serie SET fonte = NULL WHERE id = ? AND fonte = ?').run(serie, sito)
+        if (!tieniNomi) {
+          const nomiDi = (x: Record<string, unknown>) => [...(x.titolo ? [String(x.titolo)] : []), ...(x.nomi ? JSON.parse(String(x.nomi)) as string[] : [])]
+          const restano = new Set(db.prepare('SELECT titolo, nomi FROM collegamento WHERE serie = ?').all(serie).flatMap(nomiDi)), via = new Set(nomiDi(l).filter((n) => !restano.has(n)))
+          const alt = JSON.parse(String(db.prepare('SELECT titoliAlt FROM serie WHERE id = ?').get(serie)!.titoliAlt)) as string[]
+          if (via.size) db.prepare('UPDATE serie SET titoliAlt = ? WHERE id = ?').run(JSON.stringify(alt.filter((n) => !via.has(n))), serie)
+        }
         return String(l.ref)
       })
       for (const a of aspettavano) { const k = libreria.sceglieCopia(a.capitolo, a.lingua); if (k !== undefined) accoda(k) }
@@ -228,7 +257,7 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
         capitoli AS (SELECT c.serie, max(c.ordine) ultimo, max(c.uscitoIl) uscitoIl, sum(c.ordine > coalesce(l.fino, -1)) daLeggere FROM capitolo c JOIN serie s ON s.id = c.serie LEFT JOIN letti l ON l.serie = c.serie
           WHERE c.scartatoIl IS NULL AND EXISTS (SELECT 1 FROM copia k WHERE k.capitolo = c.id AND instr(s.lingue, k.lingua)) GROUP BY c.serie),
         archivio AS (SELECT c.serie, count(DISTINCT c.id) n, count(DISTINCT iif(c.ordine > coalesce(l.fino, -1), c.id, NULL)) pronti FROM capitolo c JOIN copia k ON k.capitolo = c.id AND k.stato = 'archiviata' LEFT JOIN letti l ON l.serie = c.serie WHERE c.scartatoIl IS NULL GROUP BY c.serie)
-        SELECT s.id, s.titolo, s.titoliAlt, s.stato, s.scarica, s.voto, s.etichette, s.lingue, s.copertina, l.lettoIl, c.uscitoIl, coalesce(c.daLeggere, 0) daLeggere, coalesce(a.pronti, 0) pronti, coalesce(a.n, 0) archiviati,
+        SELECT s.id, s.titolo, s.titoliAlt, s.stato, s.scarica, s.voto, s.fissataIl, s.etichette, s.lingue, s.copertina, l.lettoIl, c.uscitoIl, coalesce(c.daLeggere, 0) daLeggere, coalesce(a.pronti, 0) pronti, coalesce(a.n, 0) archiviati,
           (SELECT json_group_array(sito ORDER BY ordine) FROM collegamento WHERE serie = s.id) siti, (SELECT json_group_array(titolo ORDER BY ordine) FROM collegamento WHERE serie = s.id AND titolo IS NOT NULL) nomi,
           (SELECT json_group_object(sito, indirizzo) FROM collegamento WHERE serie = s.id AND indirizzo LIKE 'https://%') indirizzi,
           (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = l.fino AND scartatoIl IS NULL LIMIT 1) letto, (SELECT numero FROM capitolo WHERE serie = s.id AND ordine = c.ultimo AND scartatoIl IS NULL LIMIT 1) ultimo,

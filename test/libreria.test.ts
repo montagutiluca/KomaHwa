@@ -70,6 +70,22 @@ test('togliere una sorgente: archivio, letti e capitoli delle altre restano', ()
   assert.deepEqual(x.db.prepare('SELECT sito, stato FROM copia ORDER BY id').all().map((r) => [r.sito, r.stato]), [['flame', 'archiviata'], ['drake', 'disponibile']]); assert.equal(x.db.prepare('SELECT fonte FROM serie').get()!.fonte, null)
   x.l.collega(s, S('A')); x.l.aggiornaCapitoli(s, 'flame', [C('1'), C('2')]); x.db.exec("UPDATE copia SET stato = 'in corso' WHERE sito = 'flame' AND stato = 'disponibile'"); assert.throws(() => x.l.scollega(s, 'flame'), /in corso/)
 })
+test('togliere una sorgente porta via i nomi che dava solo lei', () => {
+  const x = nuova(), nomi = () => JSON.parse(String(x.db.prepare('SELECT titoliAlt FROM serie').get()!.titoliAlt)), A = S('Uno', 'flame', ['Comune']), B = S('Due', 'drake', ['Comune', 'Solo due'])
+  const s = x.l.aggiungi(A, 'avvisa'); x.l.completa(s, A); x.l.collega(s, B); x.l.completa(s, B); assert.deepEqual(nomi(), ['Comune', 'Due', 'Solo due'])
+  x.l.scollega(s, 'drake'); assert.deepEqual(nomi(), ['Comune']); x.l.collega(s, B); x.l.completa(s, B); assert.deepEqual(nomi(), ['Comune', 'Due', 'Solo due'], 'annullando tornano')
+  x.l.scegliTitolo(s, 'Due'); x.l.scollega(s, 'drake'); assert.equal(x.db.prepare('SELECT titolo FROM serie').get()!.titolo, 'Due', 'il nome scelto resta'); assert.deepEqual(nomi(), ['Uno', 'Comune'])
+})
+test('togliere una sorgente mai riletta: va via solo il nome che si conosce', () => {
+  const x = nuova(), s = x.l.aggiungi(S('Uno'), 'avvisa'); x.l.collega(s, S('Due', 'drake', ['Altro'])); x.db.exec("UPDATE collegamento SET titolo = 'Due' WHERE sito = 'drake'")
+  x.l.scollega(s, 'drake'); assert.deepEqual(JSON.parse(String(x.db.prepare('SELECT titoliAlt FROM serie').get()!.titoliAlt)), ['Altro'])
+})
+test('un sito deprecato si toglie da tutte le serie che ne hanno un altro, e i nomi restano', () => {
+  const x = nuova(), s = x.l.aggiungi(S('Uno'), 'avvisa'), B = S('Due', 'drake'); x.l.collega(s, B); x.l.completa(s, B); x.l.aggiornaCapitoli(s, 'drake', [C('1'), C('2')]); x.db.exec("UPDATE copia SET stato = 'archiviata', cartella = 'x' WHERE ref = 'r1'")
+  const sola = x.l.aggiungi(S('Sola', 'drake'), 'avvisa'); assert.equal(x.l.togliSito('drake'), 1); assert.equal(x.l.togliSito('drake'), 0)
+  assert.deepEqual(x.db.prepare('SELECT serie, sito FROM collegamento ORDER BY serie').all().map((r) => [r.serie, r.sito]), [[s, 'flame'], [sola, 'drake']]); assert.deepEqual(x.db.prepare('SELECT ref, stato FROM copia').all().map((r) => [r.ref, r.stato]), [['r1', 'archiviata']])
+  assert.match(String(x.db.prepare('SELECT titoliAlt FROM serie WHERE id = ?').get(s)!.titoliAlt), /Due/)
+})
 test('togliere una sorgente: i capitoli in coda passano a un’altra che li ha', () => {
   const x = nuova(), s = x.l.aggiungi(S('A'), 'tutto'); x.l.aggiornaCapitoli(s, 'flame', [C('1'), C('2')]); x.l.collega(s, S('B', 'drake')); x.l.aggiornaCapitoli(s, 'drake', [C('1')])
   x.l.scollega(s, 'flame'); assert.deepEqual(x.db.prepare('SELECT sito, stato FROM copia').all().map((r) => [r.sito, r.stato]), [['drake', 'in coda']])

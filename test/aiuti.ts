@@ -23,3 +23,10 @@ export function reteFinta(rispondi: (url: string) => Uint8Array) {
 
 /** Solo la struttura di un JPEG: basta a chi legge tipo e misure. `segno` rende diversa l'impronta. */
 export const jpegFinto = (l: number, h: number, segno = 0) => new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, h >> 8, h & 255, l >> 8, l & 255, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, segno, 0xff, 0xd9])
+
+/** Solo le scatole di un AVIF che servono a leggere tipo e misure, portate alla lunghezza voluta. */
+export function avifFinto(l: number, h: number, byte = 200, segno = 0): Uint8Array {
+  const b = Buffer.alloc(byte), scatola = (da: number, n: number, t: string) => { b.writeUInt32BE(n, da); b.write(t, da + 4, 'latin1') }
+  scatola(0, 16, 'ftyp'); b.write('avif', 8, 'latin1'); scatola(16, 40, 'meta'); scatola(28, 20, 'ispe'); b.writeUInt32BE(l, 40); b.writeUInt32BE(h, 44); scatola(56, byte - 56, 'mdat'); b[64] = segno
+  return new Uint8Array(b)
+}

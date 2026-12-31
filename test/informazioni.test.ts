@@ -10,8 +10,6 @@ import { creaGenz } from '../fonti/genz.ts'
 import { informa } from '../fonti/html.ts'
 import { creaMadara } from '../fonti/madara.ts'
 import { creaMangaDex } from '../fonti/mangadex.ts'
-import { creaMangaReader } from '../fonti/mangareader.ts'
-import { creaTapas } from '../fonti/tapas.ts'
 import { creaTappytoon } from '../fonti/tappytoon.ts'
 import type { Sorgente } from '../fonti/tipi.ts'
 import { creaWebtoon } from '../fonti/webtoon.ts'
@@ -49,20 +47,16 @@ test('Flame e Drake', async () => {
   const pezzo = JSON.stringify(`x:{"series":${JSON.stringify({ title: 'Il faro', slug: 'il-faro', description: 'Un faro.', status: 'ONGOING', type: 'MANHUA', genres: [{ name: 'Fantasy' }], tags: [{ name: 'Sea' }] })}}`)
   assert.deepEqual(await info(creaDrake, 'il-faro', `<script>self.__next_f.push([1,${pezzo}])</script>`), { pubblicazione: 'corso', sinossi: 'Un faro.', tag: ['Fantasy', 'Sea'], tipo: 'Manhua' })
 })
-test('Madara e MangaReader', async () => {
+test('Madara', async () => {
   const riga = (n: string, v: string) => `<div class="post-content_item"><div class="summary-heading"> <h5> ${n} </h5> </div> <div class="summary-content"> ${v} </div> </div>`
   const m = `<div class="post-title"><h1>Il faro</h1></div>${riga('Author(s)', '<div class="author-content"> <a rel="tag">Uno</a> </div>')}${riga('Genre(s)', '<div class="genres-content"> <a href="x" rel="tag">Drama</a>, <a href="y" rel="tag">Josei</a> </div>')}${riga('Type', 'Manga')}${riga('Release', '<a rel="tag">2022</a>')}${riga('Status', 'OnGoing')}<div class="description-summary"> <div class="summary__content show-more"> <p>Un faro.</p><p>E il mare.</p> </div> <div class="c-content-readmore">Show more</div></div>`
   assert.deepEqual(await info((r) => creaMadara(r, ora, { sito: 'gdscans', base: 'https://gdscans.com', percorso: 'manga', ajax: true }), 'il-faro', m), { pubblicazione: 'corso', sinossi: 'Un faro.\n\nE il mare.', tag: ['Drama', 'Josei'], tipo: 'Manga', anno: 2022, autori: ['Uno'] })
-  const v = (n: string, x: string) => `<div class="imptdt"> <h1> ${n} </h1> <i>${x}</i> </div>`
-  const t = `<h1 class="entry-title">Il faro</h1><div class="imptdt"><div class="status"><i>Ongoing</i></div></div>${v('Type', 'Manhwa')}${v('Status', 'Completed')}${v('Released', '2026')}${v('Author', 'Uno')}<span class="mgen"><a rel="tag">Action</a> <a rel="tag">Drama</a></span><div class="entry-content entry-content-single" itemprop="description"> <p>Un faro.</p> </div>`
-  assert.deepEqual(await info((r) => creaMangaReader(r, ora, { sito: 'thunder', base: 'https://en-thunderscans.com' }), 'il-faro', t), { pubblicazione: 'completa', sinossi: 'Un faro.', tag: ['Action', 'Drama'], tipo: 'Manhwa', anno: 2026, autori: ['Uno'] })
 })
 test('GenzToons', async () => {
   const casella = (n: string, v: string) => `<div class="p"><div class="text-xs">${n}</div> <div class="flex"> <span class="w-2"></span> <span class="b">${v}</span> </div></div>`
   assert.deepEqual(await info(creaGenz, 'il-faro', `<h1>Il faro</h1>${casella('Status', 'Ongoing')}${casella('Type', 'MANHWA')}<span class="t">Author</span> </div> <span class="r">Uno</span><p id="series-desc" class="x"> Un faro. </p><div id="chapters-list"></div>`), { pubblicazione: 'corso', sinossi: 'Un faro.', tipo: 'Manhwa', autori: ['Uno'] })
 })
-test('Tapas, Webtoon e Tappytoon', async () => {
-  assert.deepEqual(await info((r) => creaTapas(r, ora), 'il-faro', '<a href="tapastic://series/7/info"></a><a class="title">Il faro</a><div class="creator"> <a class="creator__item x">Uno</a></div><div class="info-detail__row"> <a class="genre-btn js" href="g">Fantasy</a> </div><div class="altro"><a class="genre-btn">Horror</a></div><span class="description__body">Un faro.<br> <br> Fine.</span>'), { sinossi: 'Un faro.\n\nFine.', tag: ['Fantasy'], autori: ['Uno'] })
+test('Webtoon e Tappytoon', async () => {
   const u = 'https://www.webtoons.com/en/fantasy/il-faro/list?title_no=7', w = (g: string) => `<meta property="og:title" content="Il faro" /><link rel="canonical" href="${u}" /><h2 class="genre g_fantasy">Fantasy</h2><div class="author_area"> Uno <button type="button">author info</button></div><p class="day_info"><span class="txt_ico_up">UP</span>${g}</p><p class="summary">Un faro. </p>`
   assert.deepEqual(await info((r) => creaWebtoon(r, ora), '7', w('EVERY MONDAY')), { pubblicazione: 'corso', sinossi: 'Un faro.', tag: ['Fantasy'], autori: ['Uno'] }); assert.equal((await info((r) => creaWebtoon(r, ora), '7', w('COMPLETED')))!.pubblicazione, 'completa')
   const c = { id: 9, category: 'comic', locale: 'en', title: 'Il faro', slug: 'il-faro', longDescription: 'Un faro.', isCompleted: false, isHiatus: false, genres: [{ name: 'Drama' }], authors: [{ name: 'Uno' }] }

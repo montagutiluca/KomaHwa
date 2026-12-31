@@ -2,6 +2,7 @@ import type { KeyObject } from 'node:crypto'
 import { join } from 'node:path'
 import { setTimeout as attendi } from 'node:timers/promises'
 import type { FastifyInstance } from 'fastify'
+import { DEPRECATI } from '../fonti/deprecati.ts'
 import base from '../fonti/indice.ts'
 import pacco from '../package.json' with { type: 'json' }
 import type { Lingua } from '../comune/tipi.ts'
@@ -17,6 +18,7 @@ import { creaConsegna } from './consegna.ts'
 import { applicaRipristino, creaCopie, DA_ALLINEARE } from './copie.ts'
 import { creaDoppie } from './copie-doppie.ts'
 import { creaScarti } from './scarti.ts'
+import { creaCompressione } from './comprimi.ts'
 import { creaCopertine } from './copertine.ts'
 import { apriDb } from './db.ts'
 import { creaFonti, type Pacchetto } from './fonti.ts'
@@ -44,20 +46,25 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; im
     db.prepare("INSERT OR REPLACE INTO impostazione VALUES ('archivio', ?)").run(cartella)
   }
 
-  let api: Api | undefined, chiuso = false
-  const fonti = creaFonti({ cartella: join(dati, 'fonti'), base: o.base ?? base, chiave: o.chiave === undefined ? CHIAVE_FONTI : o.chiave, contesto: { rete, ...tempo }, cambiate: () => coda.fontiCambiate(fonti.manuale) })
+  let api: Api | undefined, chiuso = false, /** più pagine al secondo, un solo avviso */ cenno: NodeJS.Timeout | undefined
+  const fonti = creaFonti({ cartella: join(dati, 'fonti'), base: o.base ?? base, chiave: o.chiave === undefined ? CHIAVE_FONTI : o.chiave, contesto: { rete, ...tempo }, cambiate: () => {
+    coda.fontiCambiate(fonti.manuale)
+    for (const { sito } of coda.stato().pause) if (!fonti.sorgenti.has(sito)) coda.riprendi(sito) // tolta o solo a mano: non c'è più nulla da mettere in pausa
+  } })
   const { sorgenti, scaricabili } = fonti
   /** Un capitolo in più nell'archivio può cambiare la stima. Se non riesce, il capitolo è comunque salvo. */
-  function valuta(serie: number, lingua: Lingua) {
+  function valuta(serie: number, lingua: Lingua, copia?: number) {
+    if (copia !== undefined) compressione.arrivata(copia)
     const cambiata = () => { coda.riscegli(serie, libreria.scelta(serie)); api?.avvisa('serie') }, male = (e: unknown) => { if (!chiuso) console.error('Stima della qualità:', e) }
     try { if (qualita.valuta(serie, lingua)) cambiata() } catch (e) { male(e) }
     qualita.accosta(serie, lingua).then((x) => { if (x && !chiuso) cambiata() }).catch(male)
   }
-  const coda = creaCoda({ db, archivio, rete, sorgenti: scaricabili, ora, cambiata: () => api?.avvisa('coda'), archiviato: valuta })
+  const coda = creaCoda({ db, archivio, rete, sorgenti: scaricabili, ora, cambiata: () => api?.avvisa('coda'), archiviato: valuta, pari: (...x) => qualita.pari(...x), prova: (...x) => qualita.prova(...x).then(() => api?.avvisa('serie')) })
   const libreria = creaLibreria({ db, ora, manuale: fonti.manuale, presente: (s) => sorgenti.has(s) || fonti.manuale(s), accoda: (c) => coda.aggiungi(c) })
   const qualita = creaQualita({ db, rete, sorgenti: scaricabili, ora, inPausa: (s) => coda.stato().pause.some((x) => x.sito === s), bloccata: (s, m) => coda.pausa(s, m) })
   const campioni = creaCampioni({ qualita, rete, sorgenti: scaricabili, cartella: join(dati, 'temporanei'), bloccata: (s, m) => coda.pausa(s, m) })
   await campioni.svuota(); await fonti.carica()
+  for (const s of DEPRECATI) if (!sorgenti.has(s)) try { const n = libreria.togliSito(s); if (n) console.log(`${s} non è più una fonte: tolta da ${n} serie`) } catch (e) { console.error(`Sorgente deprecata ${s}:`, e) } // riprova al prossimo avvio
   if (db.prepare('SELECT 1 FROM impostazione WHERE chiave = ?').get(DA_ALLINEARE) && await archivio.pronto()) {
     const r = await archivio.allinea(db, fonti.manuale); db.prepare('DELETE FROM impostazione WHERE chiave = ?').run(DA_ALLINEARE)
     console.log(`Libreria ripristinata da una copia: ${r.tolti} capitoli senza più i file, ${r.aggiunti} ritrovati nell'archivio`)
@@ -66,13 +73,14 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; im
   if (!db.prepare('SELECT 1 FROM impostazione WHERE chiave = ?').get(RITAGLI) && await archivio.pronto()) try {
     const n = await archivio.riconosciRitagli(db); db.prepare('INSERT INTO impostazione VALUES (?, ?)').run(RITAGLI, '1'); if (n) console.log(`Capitoli già ritagliati riconosciuti: ${n}`)
   } catch (e) { console.error('Ritagli già fatti:', e) } // riprova al prossimo avvio
+  const tagli = creaTagli({ db, archivio, ritagliata: (k) => compressione.arrivata(k) }), compressione = creaCompressione({ db, tagli, ora, cambiata: () => { cenno ??= setTimeout(() => { cenno = undefined; api?.avvisa('compressione') }, 700).unref() } })
   const informazioni = creaInformazioni({ db, libreria, sorgenti, coda, ora }), aggiorna = creaAggiornamento({ db, libreria, sorgenti, coda, informazioni }), uscite = creaUscite({ db, ora, sorgenti, coda, aggiorna, ...(o.uscite && { trovate: o.uscite }), cambiata: (s) => { api?.avvisa('novita'); if (s) api?.avvisa('serie') } })
   const copertine = creaCopertine({ db, rete, sorgenti, ora, cartella: join(dati, 'copertine') }), consegna = creaConsegna({ aggiorna, db, archivio, libreria, coda, fonti, copertine, ora, cartella: join(dati, 'consegne'), archiviato: valuta })
   await consegna.svuota()
   const lettura = creaLettura({ db, ora }), importazione = creaImportazione({ db, libreria, fonti, coda, aggiorna, ora, copie: join(dati, 'copie'), file: join(dati, 'importazione.json'), cambiata: () => api?.avvisa('serie') })
   const copie = creaCopie({ db, dati, ora })
   api = creaApp({
-    copie, ...(o.riavvia && { riavvia: o.riavvia }), avvio: Date.now(), db, archivio, coda, libreria, fonti, qualita, campioni, tagli: creaTagli({ db, archivio }), lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), scarti: creaScarti({ db, archivio, coda, ora, manuale: fonti.manuale }), copertine, consegna, importazione,
+    copie, ...(o.riavvia && { riavvia: o.riavvia }), avvio: Date.now(), db, archivio, coda, libreria, fonti, qualita, campioni, tagli, compressione, lettura, doppie: creaDoppie({ db, archivio, lettura, manuale: fonti.manuale }), scarti: creaScarti({ db, archivio, coda, ora, manuale: fonti.manuale }), copertine, consegna, importazione,
     aggiorna, informazioni, uscite, ora, versione: pacco.version, cartellaArchivio: cartella, nomi: o.ambiente.nomi ?? [], ...(o.ambiente.proxy && { proxy: o.ambiente.proxy }), ...(o.ambiente.nomeHttps && { nomeHttps: o.ambiente.nomeHttps }), ...(o.ambiente.password && { accesso: creaAccesso({ file: join(dati, 'accesso.json'), ora, codice: o.codice ?? ((c) => console.log(`Primo accesso. Codice per creare la password: ${c}`)) }) }), ...(o.web && { web: o.web }), ...(o.gettone && { gettone: o.gettone }),
   })
   await api.app.ready()
@@ -84,5 +92,5 @@ export async function creaMotore(o: Opzioni): Promise<{ app: FastifyInstance; im
   // Ogni ora, così la copia arriva anche se il computer dormiva a mezzanotte.
   const copia = () => copie.oggi().catch((e) => { if (!chiuso) console.error('Copia della libreria:', e) }), ore = setInterval(copia, GIORNO / 24), prima = copia()
   giro.unref(); ore.unref(); svuota()
-  return { app: api.app, importazione, async chiudi() { chiuso = true; clearInterval(giro); clearInterval(ore); await api!.app.close(); await Promise.all([uscite.ferma(), coda.ferma(), importazione.ferma(), prima]); await campioni.svuota().catch(() => {}); db.close() } }
+  return { app: api.app, importazione, async chiudi() { chiuso = true; clearTimeout(cenno); clearInterval(giro); clearInterval(ore); await api!.app.close(); await Promise.all([uscite.ferma(), coda.ferma(), importazione.ferma(), prima]); await campioni.svuota().catch(() => {}); db.close() } }
 }

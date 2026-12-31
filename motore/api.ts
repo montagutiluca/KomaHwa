@@ -19,6 +19,7 @@ import type { ProveVisive } from './campioni.ts'
 import { LETTI, PRECEDENZA, type Coda } from './coda.ts'
 import type { Copie } from './copie.ts'
 import type { Consegna, Vista } from './consegna.ts'
+import type { Automatica as AutoCompressione, Compressione, Originali } from './comprimi.ts'
 import type { Copertine } from './copertine.ts'
 import type { Fonti } from './fonti.ts'
 import type { Doppie } from './copie-doppie.ts'
@@ -31,10 +32,11 @@ import { cercaPassi, type Passo } from './ricerca.ts'
 import { chiaveTitolo, nomiDiversi, titoliDi, type Libreria, type ModoScarica, type StatoLettura } from './libreria.ts'
 import type { Qualita } from './qualita.ts'
 import type { Tagli } from './tagli.ts'
+import { arrivo, statistiche } from './statistiche.ts'
 import type { Uscite } from './uscite.ts'
 
 export type Parti = {
-  db: DatabaseSync; archivio: Archivio; coda: Coda; libreria: Libreria; fonti: Fonti; qualita: Qualita; campioni: ProveVisive; tagli: Tagli; lettura: Lettura; doppie: Doppie; scarti: Scarti; copertine: Copertine; consegna: Consegna; importazione: Importazione
+  db: DatabaseSync; archivio: Archivio; coda: Coda; libreria: Libreria; fonti: Fonti; qualita: Qualita; campioni: ProveVisive; tagli: Tagli; compressione: Compressione; lettura: Lettura; doppie: Doppie; scarti: Scarti; copertine: Copertine; consegna: Consegna; importazione: Importazione
   aggiorna(serie: number): Promise<{ nuovi: number[]; errori: ErroreSito[] }>; /** nome, sinossi e tag dalle sorgenti, se mancano o sono vecchi */ informazioni(serie: number): Promise<boolean>; uscite: Uscite
   ora(): number; versione: string; cartellaArchivio: string
   /** Nomi con cui l'app può essere aperta, oltre a questo computer. */
@@ -53,7 +55,7 @@ export type Parti = {
   /** Interfaccia già costruita; se manca si servono solo le API. */
   web?: string
 }
-export type Evento = 'coda' | 'serie' | 'fonti' | 'novita'
+export type Evento = 'coda' | 'serie' | 'fonti' | 'novita' | 'compressione'
 export type Api = { app: FastifyInstance; avvisa(e: Evento): void }
 
 const LOCALI = ['localhost', '127.0.0.1', '[::1]'], MINUTO = 60_000
@@ -90,7 +92,7 @@ export function creaApp(p: Parti): Api {
     if (r.headers['sec-fetch-site'] === 'cross-site' && r.url.startsWith('/api/')) return a.code(403).send({ errore: 'Richiesta da un altro sito' })
     if (da !== undefined && (!URL.canParse(da) || new URL(da).host !== host.toLowerCase())) return a.code(403).send({ errore: 'Richiesta da un altro sito' })
     a.header('x-content-type-options', 'nosniff').header('referrer-policy', 'no-referrer')
-      .header('content-security-policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+      .header('content-security-policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   })
   if (p.accesso) p.accesso.proteggi(app); else app.get('/api/accesso', async () => ({ attivo: false, impostata: false, dentro: true }))
   app.setErrorHandler((e: Error & { statusCode?: number; validation?: unknown }, _, a) => {
@@ -194,7 +196,7 @@ export function creaApp(p: Parti): Api {
     const dette = db.prepare('SELECT sito, titolo, info FROM collegamento WHERE serie = ? ORDER BY ordine').all(n), nomi = nomiDiversi(String(s.titolo), dette.flatMap((l) => l.titolo === null ? [] : [String(l.titolo)]))
     const unite = unisciInfo(dette.filter((l) => l.info !== null).map((l) => ({ nome: info.get(String(l.sito))?.nome ?? String(l.sito), info: JSON.parse(String(l.info)) as InfoSerie })))
     return {
-      ...s, info: unite, nomi, titoliAlt: JSON.parse(String(s.titoliAlt)), etichette: JSON.parse(String(s.etichette)), lingue: JSON.parse(String(s.lingue)),
+      ...s, fissabile: libreria.fissabile(n), info: unite, nomi, titoliAlt: JSON.parse(String(s.titoliAlt)), etichette: JSON.parse(String(s.etichette)), lingue: JSON.parse(String(s.lingue)),
       byte: db.prepare('SELECT coalesce(sum(p.byte), 0) n FROM pagina p JOIN copia k ON k.id = p.copia JOIN capitolo c ON c.id = k.capitolo WHERE c.serie = ?').get(n)!.n,
       collegamenti: db.prepare('SELECT sito, indirizzo, aggiornatoIl FROM collegamento WHERE serie = ? ORDER BY ordine').all(n).map((l) => { const f = info.get(String(l.sito)); return { ...l, nome: f?.nome ?? l.sito, modo: f?.modo ?? 'tolta', ...(pause.has(String(l.sito)) && { pausa: pause.get(String(l.sito)) }) } }),
       piattaforme: libreria.piattaforme(n), qualita: qualita.esiti(n), riprendi: lettura.riprendi(n),
@@ -295,6 +297,7 @@ export function creaApp(p: Parti): Api {
   })
   app.delete<{ Params: { id: number; sito: Sito } }>('/api/serie/:id/collegamenti/:sito', { schema: { params: oggetto({ id, sito }) } }, async (r) => { serieO404(r.params.id); const ref = libreria.scollega(r.params.id, r.params.sito); riscegli(r.params.id); avvisa('serie'); avvisa('coda'); return { ref } })
   app.put<{ Params: { id: number }; Body: { sito: Sito | null; automatica?: Automatica } }>('/api/serie/:id/sorgente', { schema: { ...conId, body: oggetto({ sito: { anyOf: [sito, { type: 'null' }] }, automatica: { enum: AUTOMATICHE } }, ['sito']) } }, async (r) => { serieO404(r.params.id); libreria.scegliSorgente(r.params.id, r.body.sito, r.body.automatica); const spostati = riscegli(r.params.id); avvisa('serie'); return { spostati } })
+  app.put<{ Params: { id: number }; Body: { fissata: boolean; dal?: number } }>('/api/serie/:id/pin', { schema: { ...conId, body: oggetto({ fissata: { type: 'boolean' }, dal: { type: 'integer', minimum: 1 } }, ['fissata']) } }, async (r) => { serieO404(r.params.id); libreria.fissa(r.params.id, r.body.fissata, r.body.dal); avvisa('serie'); return { ok: true } })
   app.put<{ Params: { id: number }; Body: { lingue: Lingua[] } }>('/api/serie/:id/lingue', { schema: { ...conId, body: oggetto({ lingue }) } }, async (r) => { serieO404(r.params.id); libreria.scegliLingue(r.params.id, r.body.lingue); avvisa('serie'); return { ok: true } })
   app.post<{ Params: { id: number } }>('/api/serie/:id/aggiorna', { schema: conId }, async (r) => { serieO404(r.params.id); const x = await p.aggiorna(r.params.id); avvisa('serie'); return { nuovi: x.nuovi.length, errori: x.errori } })
   app.post<{ Params: { id: number }; Body: { lingua: Lingua } }>('/api/serie/:id/qualita', { schema: { ...conId, body: oggetto({ lingua: { enum: LINGUE } }) } }, async (r) => { serieO404(r.params.id); return confronta(r.params.id, r.body.lingua) })
@@ -379,6 +382,24 @@ export function creaApp(p: Parti): Api {
   })
   app.delete<{ Params: { id: number } }>('/api/pagine/:id', { schema: conImpronta }, async (r) => { await tagli.elimina(r.params.id, segnoDi(r)); return { ok: true } })
 
+  // ---- Compressione: le pagine le converte il browser di un computer
+  const { compressione } = p, originali = { enum: ['cestino', 'elimina'] }
+  app.get('/api/compressione', async () => compressione.stato())
+  app.get('/api/compressione/spazio', async () => compressione.spazio())
+  app.post<{ Body: { serie: number[]; originali: Originali } }>('/api/compressione', { schema: { body: oggetto({ serie: ids, originali }) } }, async (r) => ({ pagine: compressione.aggiungi(r.body.serie, r.body.originali) }))
+  app.patch<{ Body: { pausa?: boolean; auto?: AutoCompressione } }>('/api/compressione', { schema: { body: oggetto({ pausa: { type: 'boolean' }, auto: { enum: ['cestino', 'elimina', 'no'] } }, []) } }, async (r) => { if (r.body.pausa !== undefined) compressione.sospendi(r.body.pausa); if (r.body.auto) compressione.automatica(r.body.auto); return { ok: true } })
+  app.delete('/api/compressione', async () => { compressione.ferma(); return { ok: true } })
+  app.post<{ Body: { chi: string; posti: number; soloScelte: boolean } }>('/api/compressione/lavoro', { schema: { body: oggetto({ chi: { type: 'string', minLength: 1, maxLength: 60 }, posti: { type: 'integer', minimum: 1, maximum: 32 }, soloScelte: { type: 'boolean' } }) } }, async (r) => await archivio.pronto() ? compressione.prendi(r.body.chi, r.body.posti, r.body.soloScelte) : { pagine: [], svelto: false, tra: MINUTO })
+  app.put<{ Params: { id: number } }>('/api/pagine/:id/avif', { schema: conImpronta, bodyLimit: 60 * 1024 ** 2 }, async (r) => {
+    const lunghe = String(r.headers['x-komahwa-parti'] ?? '')
+    if (!Buffer.isBuffer(r.body) || !/^\d{1,9}(,\d{1,9}){0,25}$/.test(lunghe)) throw new ErroreUtente('Le parti della pagina non sono valide')
+    const parti: Uint8Array[] = []; let da = 0
+    for (const n of lunghe.split(',').map(Number)) { parti.push(r.body.subarray(da, da + n)); da += n }
+    if (da !== r.body.length) throw new ErroreUtente('Le parti della pagina non sono valide')
+    await compressione.consegna(r.params.id, segnoDi(r), parti); return { ok: true }
+  })
+  app.post<{ Params: { id: number } }>('/api/pagine/:id/lasciata', { schema: conImpronta }, async (r) => { compressione.lascia(r.params.id, segnoDi(r)); return { ok: true } })
+
   // ---- Download
   app.get('/api/coda', async () => {
     const su = await archivio.pronto(), avanti = coda.avanzamento()
@@ -412,6 +433,8 @@ export function creaApp(p: Parti): Api {
 
   // ---- Novità
   const { uscite } = p
+  app.get('/api/arrivo', async () => arrivo(db, p.ora()))
+  app.get('/api/statistiche', async () => statistiche(db, libreria, p.ora()))
   app.get('/api/novita', async () => ({ ...uscite.stato(), righe: uscite.novita() }))
   app.get('/api/novita/stato', async () => uscite.stato())
   app.post('/api/novita/controlla', async (_, a) => { void uscite.controlla().catch((e) => console.error('Controllo delle uscite:', e)); avvisa('novita'); return a.code(202).send(uscite.stato()) })

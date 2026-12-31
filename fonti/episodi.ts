@@ -2,7 +2,7 @@ import { ErroreSorgente } from '../comune/errore.ts'
 import { numeroPulito, perRicerca } from '../comune/numero.ts'
 import type { SerieTrovata } from '../comune/tipi.ts'
 
-// Attrezzi comuni alle piattaforme ufficiali: Tapas, Webtoon e Tappytoon.
+// Attrezzi comuni alle piattaforme ufficiali: Webtoon e Tappytoon.
 const EPISODIO = /^(?:ep(?:isode|\.)?|ch(?:apter|\.)?)\s*(\d+(?:\.\d+)?)(?![\d.]*\d)/i
 /** Il numero scritto nel titolo, se tutto l'elenco è in ordine: è quello usato dagli altri siti. Con più stagioni i numeri si ripetono e vale `posizioni`. */
 export function numeraEpisodi(titoli: string[], posizioni: number[] = titoli.map((_, i) => i + 1)): string[] {

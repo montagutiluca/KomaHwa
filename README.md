@@ -16,10 +16,13 @@ Segue, legge e archivia manga e manhwa in locale: una libreria con il punto a cu
 - **Libreria** con stato, voto, note ed etichette, capitoli da leggere in evidenza, tema chiaro e scuro.
 - **Importazione da Kenmei**: dal file CSV cerca le serie su tutti i siti, in sottofondo, e ti fa confermare quelle dubbie.
 - **Ricerca con gli altri nomi**: trova una serie anche dove ha un titolo diverso. Titolo e copertina li scegli tu.
-- **Azioni su più serie**: cambia stato e modalità di download o scarica tutti i capitoli mancanti.
+- **Serie fissate in cima** e **azioni su più serie**: cambia stato e modalità di download o scarica tutti i capitoli mancanti.
 - **Più sorgenti per la stessa serie**: se a un sito manca un capitolo, lo cerca negli altri.
 - **Confronto della qualità** fra i siti, con un punteggio e con le stesse scene affiancate.
-- **Uscite controllate ogni 3 ore**, con download automatico e una notifica di Windows.
+- **Uscite controllate ogni 3 ore**, con download automatico e una notifica di Windows. Si scaricano prima i capitoli nuovi delle serie che leggi.
+- **In arrivo**: i giorni previsti dei prossimi capitoli, stimati dal ritmo delle ultime uscite.
+- **Statistiche**: capitoli letti al giorno e al mese, serie più lette, spazio per serie.
+- **Compressione**: converte le pagine JPEG e PNG in AVIF, solo se diventano più leggere.
 - **Lettore verticale** con scorrimento automatico, tasti configurabili e ripresa dal punto esatto.
 - **Ritaglio**: nasconde annunci e avvisi, in un punto o in tutta la serie, senza toccare i file se non lo chiedi.
 - **Doppioni**: se un capitolo è salvato due volte, propone di tenere la copia migliore.
@@ -91,17 +94,25 @@ Un clic sulla pagina mostra o nasconde i comandi. Il capitolo diventa letto quan
 
 ### 7. Novità e download
 
-**Novità** elenca i capitoli usciti giorno per giorno. **Download** mostra cosa sta arrivando, cosa è da sistemare e lo spazio rimasto.
+**Novità** elenca i capitoli usciti giorno per giorno; **In arrivo** stima i prossimi. **Download** raggruppa la coda per serie, in ordine: capitoli nuovi, da leggere, altre serie, già letti.
 
 | Novità | Download |
 |---|---|
 | ![Pagina Novità](docs/screenshots/novita.webp) | ![Pagina Download](docs/screenshots/download.webp) |
 
+### 8. Spazio e statistiche
+
+In **Impostazioni > Spazio** scegli le serie da comprimere. Gli originali vanno nel Cestino (sul NAS si svuota dopo 30 giorni), oppure si eliminano subito. Il lavoro lo fa il computer su cui è aperto KomaHwa, anche quando l'archivio è su un NAS. I capitoli nuovi e quelli ritagliati si convertono un po' alla volta; puoi spegnerlo.
+
+| Spazio | Statistiche |
+|---|---|
+| ![Pagina Spazio con due serie scelte](docs/screenshots/spazio.webp) | ![Pagina Statistiche](docs/screenshots/statistiche.webp) |
+
 ## Siti
 
 | Modo | Siti |
 |---|---|
-| Automatico | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll, Tapas |
+| Automatico | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, GenzToons, Death Toll, Weeb Central, Aqua Manga |
 | Ricerca e nuovi capitoli automatici, salvataggio a mano | Webtoon, Tappytoon (solo i primi 40 capitoli in elenco) |
 | Solo a mano | Asura, Hive Toons, KS Scans, StoneScape |
 
@@ -169,4 +180,4 @@ I pacchetti delle fonti (`.khfonti`) sono accettati solo se firmati con la chiav
 
 ## Licenza
 
-Codice con [licenza MIT](LICENSE). Il carattere Inter ha la [SIL Open Font License](web/stile/inter-LICENSE.txt).
+Codice con [licenza MIT](LICENSE). Il carattere Inter ha la [SIL Open Font License](web/stile/inter-LICENSE.txt). La conversione in AVIF usa [jSquash](https://github.com/jamsinclair/jSquash), con [licenza Apache 2.0](web/public/licenze/jsquash-avif.txt).

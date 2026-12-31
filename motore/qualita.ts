@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { erroreSorgente, ErroreUtente } from '../comune/errore.ts'
 import type { Lingua, PaginaRemota, Sito } from '../comune/tipi.ts'
 import type { Sorgente } from '../fonti/tipi.ts'
+import type { Parita } from './coda.ts'
 import { transazione } from './db.ts'
 import { misura, qualitaJpeg, type Misura } from './immagini.ts'
 import type { Rete } from './rete.ts'
@@ -9,6 +10,7 @@ import type { Rete } from './rete.ts'
 /** `larghezza` tipica in pixel; `rapporto`: altezza totale in larghezze di pagina; `resa`: byte per larghezza di pagina, riportati al JPEG. */
 export type Misure = { pagine: number; larghezza: number; rapporto: number; resa: number; jpeg?: number; /** di ogni pagina, in larghezze: per ritrovare lo stesso punto in un'altra sorgente */ altezze?: number[]
   /** misurata su un capitolo già in archivio, senza chiederlo al sito */ daArchivio?: true
+  /** quanta parte del capitolo di riferimento contiene, se misurata su quello */ intero?: number
   /** larghezza e resa riportate al capitolo delle altre sorgenti, per il punteggio */ pari?: Pari
   /** nessun capitolo in comune con le altre: il confronto è fra capitoli diversi */ approssimata?: true }
 type Pari = { larghezza: number; resa: number }
@@ -19,13 +21,19 @@ export interface Qualita { confronta(serie: number, lingua: Lingua): Promise<Esi
   /** Se `valuta` ha potuto solo stimare, misura lo stesso capitolo da una sorgente automatica. true se la stima è cambiata. */
   accosta(serie: number, lingua: Lingua): Promise<boolean>
   /** Il capitolo gratuito presente in più sorgenti, una copia per ciascuna. */
-  comune(serie: number, lingua: Lingua): CopiaComune[] }
+  comune(serie: number, lingua: Lingua): CopiaComune[]
+  /** Se `a` rende quasi come `da`, abbastanza da scaricare al suo posto. */
+  pari(serie: number, lingua: Lingua, da: Sito, a: Sito): Parita
+  /** Misura `a` su un capitolo di `da` già in archivio: al sito `da` non si chiede nulla. */
+  prova(serie: number, lingua: Lingua, da: Sito, a: Sito): Promise<void> }
 export type CopiaComune = { id: number; numero: string; ordine: number; sito: Sito; ref: string }
 
 export const paginaDi = async (rete: Rete, s: Sorgente, ref: string, i: number, p: PaginaRemota) => s.scaricaPagina ? s.scaricaPagina(ref, i) : (await rete.chiedi(s.sito, p.url, { domini: s.domini, pausa: s.pausa })).corpo
 
 // Quanto rende un byte rispetto al JPEG, a parità di immagine: valori indicativi.
-const RESA = { jpeg: 1, webp: 1.35, avif: 2, png: 0.4, gif: 0.4 }, COMPLETA = 0.7
+export const RESA = { jpeg: 1, webp: 1.35, avif: 2, png: 0.4, gif: 0.4 }, COMPLETA = 0.7
+// Quasi pari: la larghezza si vede, la resa è una stima fra formati diversi e basta che non crolli.
+const PARI = { larghezza: 0.95, resa: 0.6, intero: 0.85 }
 const mediana = (v: number[]) => v.toSorted((a, b) => a - b)[v.length >> 1]!
 
 export function riassumi(p: { misura: Misura; byte: number; jpeg: number | null }[]): Misure {
@@ -35,10 +43,10 @@ export function riassumi(p: { misura: Misura; byte: number; jpeg: number | null 
 
 /** Le misure di una copia in archivio. L'estensione dice il formato: la scrive l'archivio dal contenuto. */
 export function misureDi(db: DatabaseSync, copia: number): Misure | null {
-  const p = db.prepare('SELECT file, larghezza, altezza, byte FROM pagina WHERE copia = ? ORDER BY ordine').all(copia) as { file: string; larghezza: number; altezza: number; byte: number }[]
+  const p = db.prepare('SELECT file, larghezza, altezza, byte, resa FROM pagina WHERE copia = ? ORDER BY ordine').all(copia) as { file: string; larghezza: number; altezza: number; byte: number; resa: number | null }[]
   if (!p.length) return null
   const tipo = (f: string) => { const e = f.slice(f.lastIndexOf('.') + 1); return (e === 'jpg' ? 'jpeg' : e) as Misura['tipo'] }
-  return { ...riassumi(p.map((x) => ({ misura: { tipo: tipo(x.file), larghezza: x.larghezza, altezza: x.altezza }, byte: x.byte, jpeg: null }))), altezze: p.map((x) => Math.round(x.altezza / x.larghezza * 1000) / 1000) }
+  return { ...riassumi(p.map((x) => ({ misura: { tipo: x.resa === null ? tipo(x.file) : 'jpeg', larghezza: x.larghezza, altezza: x.altezza }, byte: x.resa ?? x.byte, jpeg: null }))), altezze: p.map((x) => Math.round(x.altezza / x.larghezza * 1000) / 1000) }
 }
 
 /** Metà larghezza e metà resa, rispetto alla migliore fra le complete. Vale solo fra copie dello stesso capitolo. */
@@ -156,11 +164,33 @@ export function creaQualita({ db, rete, sorgenti, ora, inPausa, bloccata }: { db
     valuta(serie, lingua); await accosta(serie, lingua)
     return esiti(serie).filter((e) => e.lingua === lingua)
   }
+  /** Il capitolo di `da` in archivio che anche `a` ha: meglio quello già misurato, e non ritagliato. */
+  const riferimento = (serie: number, lingua: Lingua, da: Sito, a: Sito) => db.prepare(`SELECT k.id, c.numero, n.ref FROM copia k JOIN capitolo c ON c.id = k.capitolo JOIN copia n ON n.capitolo = c.id AND n.sito = ?4 AND n.lingua = k.lingua AND n.accesso = 'libero'
+    LEFT JOIN qualita q ON q.serie = c.serie AND q.sito = k.sito AND q.lingua = k.lingua WHERE c.serie = ?1 AND k.lingua = ?2 AND k.sito = ?3 AND k.stato = 'archiviata' AND k.ritagliata = 0 AND n.ref IS NOT NULL ORDER BY c.numero = q.capitolo DESC, c.ordine DESC LIMIT 1`).get(serie, lingua, da, a) as { id: number; numero: string; ref: string } | undefined
+  function pari(serie: number, lingua: Lingua, da: Sito, a: Sito): Parita {
+    const e = esiti(serie).filter((x) => x.lingua === lingua && !x.approssimata), x = e.find((y) => y.sito === a), y = e.find((z) => z.sito === da)
+    if (!x || !y) return riferimento(serie, lingua, da, a) ? 'prova' : 'no'
+    const p = x.pari ?? x, q = y.pari ?? y, intero = x.intero ?? (x.capitolo === y.capitolo ? x.rapporto / y.rapporto : 1)
+    return !x.incompleta && intero >= PARI.intero && p.larghezza >= PARI.larghezza * q.larghezza && p.resa >= PARI.resa * q.resa ? 'si' : 'no'
+  }
+  async function prova(serie: number, lingua: Lingua, da: Sito, a: Sito): Promise<void> {
+    const r = riferimento(serie, lingua, da, a), suo = r && misureDi(db, r.id); if (!r || !suo) return
+    const m = await misuraCopia(a, r.ref); if (!db.isOpen || !db.prepare('SELECT 1 FROM collegamento WHERE serie = ? AND sito = ?').get(serie, a)) return
+    const metti = (sito: Sito, x: Misure, incompleta: boolean) => db.prepare('INSERT OR REPLACE INTO qualita (serie, sito, lingua, capitolo, punteggio, incompleta, misure, il) VALUES (?, ?, ?, ?, 0, ?, ?, ?)').run(serie, sito, lingua, r.numero, incompleta ? 1 : 0, JSON.stringify(x), ora())
+    transazione(db, () => {
+      let base = esiti(serie).find((x) => x.lingua === lingua && x.sito === da && !x.approssimata) as Misure | undefined
+      if (!base) { metti(da, { ...suo, daArchivio: true }, false); base = suo }
+      const b = base.pari ?? base, intero = m.rapporto / suo.rapporto
+      metti(a, { ...m, intero, pari: { larghezza: m.larghezza * b.larghezza / suo.larghezza, resa: m.resa * b.resa / suo.resa } }, intero < COMPLETA)
+      const v = esiti(serie).filter((x) => x.lingua === lingua), nuovi = voti(v.map((x) => x.pari ?? x), v.map((x) => x.incompleta))
+      v.forEach((x, i) => db.prepare('UPDATE qualita SET punteggio = ? WHERE serie = ? AND sito = ? AND lingua = ?').run(nuovi[i]!, serie, x.sito, lingua))
+    })
+  }
   const ordina = (e: Esito[]) => e.sort((a, b) => a.lingua.localeCompare(b.lingua) || Number(a.incompleta) - Number(b.incompleta) || b.punteggio - a.punteggio || a.sito.localeCompare(b.sito))
   const esiti = (serie: number) => ordina(db.prepare('SELECT * FROM qualita WHERE serie = ?').all(serie).map((r) => ({ ...JSON.parse(String(r.misure)), punteggio: r.punteggio, incompleta: r.incompleta === 1, sito: r.sito, lingua: r.lingua, capitolo: r.capitolo, il: r.il }) as Esito))
 
   return {
-    comune, valuta, accosta, esiti,
+    comune, valuta, accosta, esiti, pari, prova,
     confronta(serie, lingua) {
       const k = `${serie}/${lingua}`, p = inCorso.get(k) ?? esegui(serie, lingua).finally(() => { inCorso.delete(k) })
       inCorso.set(k, p); return p

@@ -12,3 +12,8 @@ export function perGiorno(n: Novita[], adesso = new Date()): { giorno: string; r
   return [...giorni].map(([k, g]) => ({ giorno: k === oggi ? 'Oggi' : k === ieri ? 'Ieri' : iniziale(new Date(k + 'T12:00:00').toLocaleDateString('it', { weekday: 'long', day: 'numeric', month: 'long' })), righe: [...g.values()].map((r) => ({ ...r, capitoli: r.capitoli.sort((a, b) => Number.parseFloat(a.numero) - Number.parseFloat(b.numero)) })) }))
 }
 export const elencoNumeri = (n: string[]) => n.length === 1 ? `Capitolo ${n[0]}` : n.length > 4 ? `${n.length} capitoli, da ${n[0]} a ${n.at(-1)}` : `Capitoli ${n.slice(0, -1).join(', ')} e ${n.at(-1)}`
+/** Un giorno (anno-mese-giorno) detto rispetto a oggi. */
+export function quando(giorno: string, adesso = new Date()): string {
+  const d = new Date(giorno + 'T12:00:00'), scarto = Math.round((d.getTime() - new Date(adesso.getFullYear(), adesso.getMonth(), adesso.getDate(), 12).getTime()) / 86_400_000)
+  return scarto === 0 ? 'Oggi' : scarto === 1 ? 'Domani' : scarto === -1 ? 'Ieri' : iniziale(d.toLocaleDateString('it', { weekday: 'long', day: 'numeric', month: 'long' }))
+}

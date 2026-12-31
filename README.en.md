@@ -18,10 +18,13 @@ Follow, read and archive manga and manhwa locally: a library that remembers wher
 - **Library** with status, rating, notes and tags, unread chapters at a glance, light and dark theme.
 - **Import from Kenmei**: from the CSV file it looks for the series on every site, in the background, and asks you to confirm the uncertain ones.
 - **Search by alternative names**: finds a series even where it has a different title. You choose the title and the cover.
-- **Actions on several series**: change status and download mode, or download every missing chapter.
+- **Pinned series** and **actions on several series**: change status and download mode, or download every missing chapter.
 - **Several sources for one series**: if a site lacks a chapter, KomaHwa looks for it on the others.
 - **Quality comparison** between sites, with a score and with the same scenes side by side.
-- **New chapters checked every 3 hours**, with automatic download and a Windows notification.
+- **New chapters checked every 3 hours**, with automatic download and a Windows notification. New chapters of the series you are reading come first.
+- **Coming up**: the expected days of the next chapters, estimated from the pace of recent releases.
+- **Statistics**: chapters read per day and per month, most read series, space per series.
+- **Compression**: converts JPEG and PNG pages to AVIF, only when they get lighter.
 - **Vertical reader** with auto-scroll, configurable keys and resume from the exact spot.
 - **Cropping**: hides ads and notices, once or across the series, without touching the files unless you ask.
 - **Duplicates**: if a chapter is saved twice, it offers to keep the better copy.
@@ -93,17 +96,25 @@ Click the page to show or hide the controls. A chapter is marked as read when yo
 
 ### 7. News and downloads
 
-**Novità** lists new chapters day by day. **Download** shows what is arriving, what needs attention and the space left.
+**Novità** (news) lists new chapters day by day; **In arrivo** (coming up) estimates the next ones. **Download** groups the queue by series, in this order: new chapters, unread, other series, already read.
 
 | News | Downloads |
 |---|---|
 | ![News page](docs/screenshots/novita.webp) | ![Downloads page](docs/screenshots/download.webp) |
 
+### 8. Space and statistics
+
+In **Impostazioni > Spazio** (Settings > Space) you choose which series to compress. The originals go to the bin (emptied after 30 days on a NAS), or are deleted at once. The work is done by the computer KomaHwa is open on, even when the archive is on a NAS. New and cropped chapters are converted little by little; you can turn this off.
+
+| Space | Statistics |
+|---|---|
+| ![Space page with two series selected](docs/screenshots/spazio.webp) | ![Statistics page](docs/screenshots/statistiche.webp) |
+
 ## Sites
 
 | Mode | Sites |
 |---|---|
-| Automatic | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Thunder Scans, Violet Scans, GenzToons, Death Toll, Tapas |
+| Automatic | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, GenzToons, Death Toll, Weeb Central, Aqua Manga |
 | Automatic search and new chapters, saved by hand | Webtoon, Tappytoon (only the first 40 chapters are listed) |
 | By hand only | Asura, Hive Toons, KS Scans, StoneScape |
 
@@ -171,4 +182,4 @@ Source packages (`.khfonti`) are accepted only if signed with this project's key
 
 ## Licence
 
-Code under the [MIT licence](LICENSE). The Inter typeface is under the [SIL Open Font License](web/stile/inter-LICENSE.txt).
+Code under the [MIT licence](LICENSE). The Inter typeface is under the [SIL Open Font License](web/stile/inter-LICENSE.txt). AVIF conversion uses [jSquash](https://github.com/jamsinclair/jSquash), under the [Apache 2.0 licence](web/public/licenze/jsquash-avif.txt).

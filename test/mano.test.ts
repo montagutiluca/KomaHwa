@@ -4,6 +4,7 @@ import { creaHive } from '../fonti/hive.ts'
 import { catturaMadara } from '../fonti/madara.ts'
 import { creaStoneScape } from '../fonti/stonescape.ts'
 import { cifrato } from '../comune/indirizzo.ts'
+import { DEPRECATI } from '../fonti/deprecati.ts'
 import pacchetto from '../fonti/indice.ts'
 import { campione } from './aiuti.ts'
 
@@ -56,7 +57,8 @@ test('verifiche, elenchi generali e indirizzi estranei non sono né serie né ca
     assert.deepEqual(c.leggi(VERIFICA, u), { tipo: 'altro' }); assert.deepEqual(c.leggi(leggi(f), new URL(u).origin + '/'), { tipo: 'altro' }); assert.deepEqual(c.leggi(leggi(f), u.replace(/\/\/[^/]+/, '//cattivo.test')), { tipo: 'altro' })
   }
 })
-test('i tre siti sono nel pacchetto, solo a mano', () => {
+test('i siti a mano sono nel pacchetto, quelli deprecati no', () => {
+  for (const id of DEPRECATI) assert.ok(!pacchetto.fonti.some((f) => f.id === id), id)
   for (const id of ['hive', 'ksgroup', 'stonescape']) { const f = pacchetto.fonti.find((x) => x.id === id); assert.equal(f?.modo, 'mano'); assert.ok(f?.cattura && !f.crea) }
 })
 test('StoneScape: il titolo è quello della serie, non quello del logo', () => {

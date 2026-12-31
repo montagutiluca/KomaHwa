@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Posizione, Punto } from '../comune/tipi.ts'
 import { chiama, testoErrore, useDati } from './api.ts'
 import { A, Ic, useAvviso } from './base.tsx'
-import { BarraAuto, useScorrimento } from './lettore/Auto.tsx'
+import { BarraAuto, useSchermoAcceso, useScorrimento } from './lettore/Auto.tsx'
 import { ElencoCapitoli, Lato, Opzioni, type CapLettore, type VoceTaglio } from './lettore/Pannelli.tsx'
 import { Fascia, PannelloTaglio, chiediConferma, type Modo } from './lettore/Ritaglio.tsx'
 import { daEliminare, type Banda } from './lettore/banda.ts'
@@ -183,6 +183,7 @@ function Continuo({ serie, dati, inizio, scelto, setManca }: { serie: number; da
       avviso(tolti.length > 1 ? 'Parte eliminata. Gli originali sono nel Cestino.' : 'Parte eliminata. L’originale è nel Cestino.')
     } catch (e) { avviso(`${fatte ? `Modificate ${fatte} pagine su ${tolti.length}. ` : ''}${testoErrore(e)}`, { errore: true }) }
     if (fatte) { const y = scrollY + sguardo() - bt.sopra; setTaglio(null); await prova(() => ricarica(fatte === tolti.length ? { cap: bt.cap, punto: y <= px.a ? y : y >= px.z ? y - px.z + px.a : px.a } : undefined)) }
+    else await prova(() => ricarica()) // forse la pagina è stata compressa da un altro computer: ora il ritaglio riesce
     setLavora(null)
   }
   const nascondiImmagine = () => void prova(async () => { const p = bt!.pagine[centro]!; await chiama('POST', `/api/serie/${serie}/immagini-nascoste`, { impronta: p.impronta }); setTaglio(null); await ricarica(); avviso(`Pagina ${centro + 1} nascosta, in tutti i capitoli che hanno la stessa immagine.`, { annulla: () => mostraImmagine(p.impronta) }) })
@@ -199,6 +200,7 @@ function Continuo({ serie, dati, inizio, scelto, setManca }: { serie: number; da
   const limita = (k: 'largo' | 'passo', v: number) => cambia({ [k]: Math.min(LIMITI[k][1], Math.max(LIMITI[k][0], v)) })
   const scarica = (id: number) => { chiama('POST', '/api/capitoli/scarica', { capitoli: [id] }).then(() => avviso('Aggiunto ai download.'), (e) => avviso(testoErrore(e), { errore: true })); setManca(true) }
   const schermoIntero = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }
+  useSchermoAcceso()
   useScorrimento(auto === 'va', pref.passo, () => !aggiunge.current && !D.current.some((b) => b.fondo > scrollY + innerHeight), () => setAuto('fermo'))
   const fai: Record<Azione, () => void> = {
     comandi: () => setComandi(!comandi), auto: () => setAuto(auto === 'va' ? 'fermo' : 'va'), veloce: () => limita('passo', pref.passo + 20), lento: () => limita('passo', pref.passo - 20), prec: () => { if (prec?.copia) void apri(prec.id, 'inizio') }, succ: () => { if (succ?.copia) void apri(succ.id, 'inizio') },

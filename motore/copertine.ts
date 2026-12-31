@@ -26,7 +26,7 @@ export function creaCopertine({ db, rete, sorgenti, cartella, ora }: { db: Datab
     const s = di(url)
     if (!s) return null
     try {
-      const { corpo } = await rete.chiedi(s.sito, url, { domini: s.domini, massimo: MASSIMO, prima: true })
+      const { corpo } = await rete.chiedi(s.sito, url, { domini: s.domini, massimo: MASSIMO, pausa: s.pausa, prima: true })
       if (!misura(corpo)) throw new Error('non è un’immagine')
       await conserva(file, corpo)
       return corpo
@@ -61,7 +61,7 @@ export function creaCopertine({ db, rete, sorgenti, cartella, ora }: { db: Datab
     async riprendi(serie: number, url: string): Promise<Uint8Array> {
       const s = URL.canParse(url) ? di(url) : undefined
       if (!s) throw new ErroreSorgente('formato', 'Questa copertina non si può scaricare da sola')
-      const { corpo } = await rete.chiedi(s.sito, url, { domini: s.domini, massimo: MASSIMO, prima: true })
+      const { corpo } = await rete.chiedi(s.sito, url, { domini: s.domini, massimo: MASSIMO, pausa: s.pausa, prima: true })
       if (!misura(corpo)) throw new ErroreSorgente('formato', 'La fonte non ha dato un’immagine valida')
       await conserva(fileDi(serie, url), corpo); falliti.delete(url); return corpo
     },

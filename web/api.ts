@@ -5,11 +5,12 @@ import type { Evento } from '../motore/api.ts'
 import type { Esito } from '../motore/qualita.ts'
 import type { ModoScarica, Piattaforma, StatoLettura } from '../motore/libreria.ts'
 import type { Copia } from './filtri.ts'
+import type { RigaDownload } from './gruppi.ts'
 
 export type Collegamento = { sito: Sito; nome: string; modo: 'auto' | 'mano' | 'tolta'; indirizzo: string | null; aggiornatoIl: number | null; pausa?: string }
 export type Capitolo = { id: number; numero: string; titolo: string | null; uscitoIl: number | null; lettoIl: number | null; /** escluso da chi legge, per esempio un avviso */ scartato: boolean; copie: Copia[] }
 export type Scheda = {
-  id: number; titolo: string; titoliAlt: string[]; /** come la chiamano le fonti, se in modo diverso */ nomi: string[]; info: (InfoSerie & { da: string[] }) | null; copertina: string | null; stato: StatoLettura; voto: number | null; note: string | null; etichette: string[]; lingue: Lingua[]; fonte: Sito | null; automatica: Automatica; scarica: ModoScarica; byte: number
+  id: number; titolo: string; titoliAlt: string[]; /** come la chiamano le fonti, se in modo diverso */ nomi: string[]; info: (InfoSerie & { da: string[] }) | null; copertina: string | null; stato: StatoLettura; voto: number | null; fissataIl: number | null; /** si può fissare in cima alla libreria */ fissabile: boolean; note: string | null; etichette: string[]; lingue: Lingua[]; fonte: Sito | null; automatica: Automatica; scarica: ModoScarica; byte: number
   collegamenti: Collegamento[]; piattaforme: Piattaforma[]; qualita: Esito[]; capitoli: Capitolo[]; riprendi: Posizione | null
 }
 export type { Trovata } from './scelte.ts'
@@ -17,7 +18,7 @@ export type Conteggi = { totale: number; liberi: number; aPagamento: number; reg
 export type StatoDownload = {
   sospesa: boolean
   ferma: 'spazio' | 'archivio' | null; pause: { sito: Sito; motivo: string }[]; archivio: boolean; libero: number | null; usato: number
-  righe: { copia: number; capitolo: number; /** un'altra copia è già nell'archivio */ salvato: boolean; serie: number; titolo: string; numero: string; sito: Sito; lingua: Lingua; stato: string; errore: string | null; prossimo: number; /** 0 nuovo e 1 da leggere, di una serie in lettura; 2 da leggere delle altre; 3 già letto */ precedenza: 0 | 1 | 2 | 3; avanzamento?: { fatte: number; totale: number } }[]
+  righe: RigaDownload[]
 }
 export type StatoFonti = { versione: string; origine: 'app' | 'pacchetto'; precedente?: string; fonti: { id: Sito; nome: string; modo: 'auto' | 'mano'; inizio?: string; domini?: string[]; logo?: string; pausa?: string; segue?: true }[] }
 export type StatoAccesso = { attivo: boolean; impostata: boolean; dentro: boolean }
@@ -50,7 +51,7 @@ export const testoErrore = (e: unknown) => e instanceof Error ? e.message : Stri
 // Il motore dice cosa è cambiato; chi mostra quei dati li rilegge.
 const ascolti = new Set<(e: Evento | 'tutto') => void>()
 let flusso: EventSource | undefined
-function ascolta(f: (e: Evento | 'tutto') => void) {
+export function ascolta(f: (e: Evento | 'tutto') => void) {
   ascolti.add(f)
   if (!flusso) {
     let caduto = false
