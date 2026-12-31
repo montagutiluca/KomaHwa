@@ -17,7 +17,7 @@ export type Conteggi = { totale: number; liberi: number; aPagamento: number; reg
 export type StatoDownload = {
   sospesa: boolean
   ferma: 'spazio' | 'archivio' | null; pause: { sito: Sito; motivo: string }[]; archivio: boolean; libero: number | null; usato: number
-  righe: { copia: number; capitolo: number; /** un'altra copia è già nell'archivio */ salvato: boolean; serie: number; titolo: string; numero: string; sito: Sito; lingua: Lingua; stato: string; errore: string | null; prossimo: number; avanzamento?: { fatte: number; totale: number } }[]
+  righe: { copia: number; capitolo: number; /** un'altra copia è già nell'archivio */ salvato: boolean; serie: number; titolo: string; numero: string; sito: Sito; lingua: Lingua; stato: string; errore: string | null; prossimo: number; /** 0 nuovo e 1 da leggere, di una serie in lettura; 2 da leggere delle altre; 3 già letto */ precedenza: 0 | 1 | 2 | 3; avanzamento?: { fatte: number; totale: number } }[]
 }
 export type StatoFonti = { versione: string; origine: 'app' | 'pacchetto'; precedente?: string; fonti: { id: Sito; nome: string; modo: 'auto' | 'mano'; inizio?: string; domini?: string[]; logo?: string; pausa?: string; segue?: true }[] }
 export type StatoAccesso = { attivo: boolean; impostata: boolean; dentro: boolean }

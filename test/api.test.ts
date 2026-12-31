@@ -86,6 +86,13 @@ test('più capitoli scelti insieme si scaricano in ordine di lettura, comunque s
   assert.deepEqual((await x.chiedi('GET', '/api/coda')).j.righe.map((r: any) => +r.numero), Array.from({ length: 12 }, (_, i) => i + 1))
   await x.chiedi('PUT', '/api/coda', { sospesa: false }); await x.pronta(id, 12); assert.deepEqual([...new Set(x.r.richieste.filter((u) => /\/\d+\/\d$/.test(u)).map((u) => +u.split('/')[3]!))], Array.from({ length: 12 }, (_, i) => i + 1))
 })
+test('l’elenco dei download è nell’ordine in cui verranno presi, e cambia con la lettura', async (t) => {
+  const x = await nuova(t); x.m.capitoli.uno = [cap('1'), cap('2'), cap('3')]; await x.chiedi('PUT', '/api/coda', { sospesa: true }); const id = await x.aggiungi({ scarica: 'tutto' }), righe = async () => (await x.chiedi('GET', '/api/coda')).j.righe.map((r: any) => [r.numero, r.precedenza])
+  assert.deepEqual(await righe(), [['1', 2], ['2', 2], ['3', 2]], 'non è ancora in lettura')
+  const c = (await x.chiedi('GET', `/api/serie/${id}`)).j.capitoli.find((y: any) => y.numero === '1').id; await x.chiedi('PATCH', `/api/serie/${id}`, { stato: 'lettura' }); await x.chiedi('POST', '/api/capitoli/letti', { capitoli: [c], letto: true })
+  x.m.capitoli.uno.push(cap('4')); await x.chiedi('POST', `/api/serie/${id}/aggiorna`); assert.deepEqual(await righe(), [['4', 0], ['2', 1], ['3', 1], ['1', 3]])
+  await x.chiedi('PUT', '/api/coda', { sospesa: false }); await x.pronta(id, 4); assert.deepEqual([...new Set(x.r.richieste.filter((u) => /\/\d+\/\d$/.test(u)).map((u) => u.split('/')[3]))], ['4', '2', '3', '1'])
+})
 
 const DUE = [{ sito: 'uno', ref: 'x' }, { sito: 'due', ref: 'x' }]
 test('più sorgenti insieme: anteprima unita, una serie sola, qualità confrontata', async (t) => {

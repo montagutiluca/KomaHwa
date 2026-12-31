@@ -16,7 +16,7 @@ import { conPausa, fallito, type ErroreSito } from './aggiornamento.ts'
 import { transazione } from './db.ts'
 import { ErroreArchivio, type Archivio } from './archivio.ts'
 import type { ProveVisive } from './campioni.ts'
-import type { Coda } from './coda.ts'
+import { LETTI, PRECEDENZA, type Coda } from './coda.ts'
 import type { Copie } from './copie.ts'
 import type { Consegna, Vista } from './consegna.ts'
 import type { Copertine } from './copertine.ts'
@@ -384,8 +384,8 @@ export function creaApp(p: Parti): Api {
     const su = await archivio.pronto(), avanti = coda.avanzamento()
     return {
       ...coda.stato(), archivio: su, libero: su ? await archivio.spazioLibero() : null, usato: db.prepare('SELECT coalesce(sum(byte), 0) n FROM pagina').get()!.n,
-      righe: db.prepare(`SELECT k.id copia, c.id capitolo, c.serie, s.titolo, c.numero, k.sito, k.lingua, k.stato, q.errore, q.prossimo, EXISTS (SELECT 1 FROM copia x WHERE x.capitolo = c.id AND x.stato = 'archiviata') salvato FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo JOIN serie s ON s.id = c.serie
-        ORDER BY k.stato = 'in corso' DESC, q.aggiuntaIl, c.serie, c.ordine`).all().map((x) => ({ ...x, salvato: x.salvato === 1, ...(avanti.has(Number(x.copia)) && { avanzamento: avanti.get(Number(x.copia)) }) })),
+      righe: db.prepare(`WITH ${LETTI} SELECT k.id copia, c.id capitolo, c.serie, s.titolo, c.numero, k.sito, k.lingua, k.stato, q.errore, q.prossimo, ${PRECEDENZA} precedenza, EXISTS (SELECT 1 FROM copia x WHERE x.capitolo = c.id AND x.stato = 'archiviata') salvato FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo JOIN serie s ON s.id = c.serie LEFT JOIN letti ON letti.serie = c.serie
+        ORDER BY k.stato = 'in corso' DESC, precedenza, q.aggiuntaIl, c.serie, c.ordine`).all().map((x) => ({ ...x, salvato: x.salvato === 1, ...(avanti.has(Number(x.copia)) && { avanzamento: avanti.get(Number(x.copia)) }) })),
     }
   })
   app.put<{ Body: { sospesa: boolean } }>('/api/coda', { schema: { body: oggetto({ sospesa: { type: 'boolean' } }) } }, async (r) => { coda.sospendi(r.body.sospesa); return { ok: true } })

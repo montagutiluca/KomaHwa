@@ -34,6 +34,11 @@ type Lavoro = { copia: number; ref: string; indirizzo: string; gruppo: string; l
 const MINUTO = 60_000, GIORNO = 24 * 60 * MINUTO, SPAZIO_MINIMO = 5 * 1024 ** 3, TENTATIVI = 3
 class Interrotta extends Error {}
 
+/** Per ogni serie l'ultimo capitolo letto: da lì in poi si conta "da leggere", come nel resto dell'app. */
+export const LETTI = 'letti AS (SELECT serie, max(ordine) fino FROM capitolo WHERE lettoIl IS NOT NULL AND scartatoIl IS NULL GROUP BY serie)'
+/** Chi passa prima: 0 nuovi delle serie in lettura, 1 da leggere delle serie in lettura, 2 da leggere delle altre, 3 già letti. Si calcola a ogni scelta, così segue subito letture e cambi di stato. */
+export const PRECEDENZA = `CASE WHEN c.lettoIl IS NOT NULL OR c.ordine <= coalesce(letti.fino, -1) THEN 3 WHEN s.stato <> 'lettura' THEN 2 WHEN c.trovatoIl IS NULL THEN 1 ELSE 0 END`
+
 export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; sorgenti: Map<Sito, Sorgente>; ora(): number; attese?: number[]; cambiata?(copia?: number): void; /** un capitolo è arrivato intero nell'archivio */ archiviato?(serie: number, lingua: Lingua): void }): Coda {
   const { db, archivio } = o, attese = o.attese ?? [MINUTO, 5 * MINUTO, 30 * MINUTO]
   const avanti = new Map<number, { fatte: number; totale: number }>(), attivi = new Map<Sito, Promise<void>>(), fino = new Map<Sito, number>() // attesa chiesta da un sito
@@ -48,9 +53,9 @@ export function creaCoda(o: { db: DatabaseSync; archivio: Archivio; rete: Rete; 
 
   function prossimo(sito: Sito): Lavoro | undefined {
     if ((fino.get(sito) ?? 0) > o.ora()) return undefined
-    return db.prepare(`SELECT k.id copia, k.ref, k.indirizzo, k.gruppo, k.lingua, c.numero, c.titolo titoloCap, c.uscitoIl, c.serie, q.tentativi
-      FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo
-      WHERE k.sito = ? AND k.stato = 'in coda' AND q.prossimo <= ? ORDER BY q.aggiuntaIl, c.serie, c.ordine LIMIT 1`).get(sito, o.ora()) as Lavoro | undefined
+    return db.prepare(`WITH ${LETTI} SELECT k.id copia, k.ref, k.indirizzo, k.gruppo, k.lingua, c.numero, c.titolo titoloCap, c.uscitoIl, c.serie, q.tentativi
+      FROM coda q JOIN copia k ON k.id = q.copia JOIN capitolo c ON c.id = k.capitolo JOIN serie s ON s.id = c.serie LEFT JOIN letti ON letti.serie = c.serie
+      WHERE k.sito = ? AND k.stato = 'in coda' AND q.prossimo <= ? ORDER BY ${PRECEDENZA}, q.aggiuntaIl, c.serie, c.ordine LIMIT 1`).get(sito, o.ora()) as Lavoro | undefined
   }
 
   function accoda(copia: number): boolean {

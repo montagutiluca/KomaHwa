@@ -165,3 +165,34 @@ test('le pagine si scaricano con la pausa chiesta dalla fonte', async (t) => {
   coda.avvia(); coda.aggiungi(k); await finche(() => b.stato(k) === 'archiviata'); await coda.ferma()
   assert.deepEqual(pause, [2000, 2000, 2000])
 })
+
+/** Capitoli di più serie. `nuovo`: trovato dal controllo delle uscite. */
+function serie(b: Awaited<ReturnType<typeof banco>>, id: number, stato: string) {
+  b.db.prepare("INSERT OR IGNORE INTO serie (id, titolo) VALUES (?, 'Prova ' || ?)").run(id, id); b.db.prepare('UPDATE serie SET stato = ? WHERE id = ?').run(stato, id)
+  return (ordine: number, o: { letto?: boolean; nuovo?: boolean } = {}) => { const k = id * 100 + ordine; b.db.prepare('INSERT INTO capitolo (id, serie, numero, ordine, lettoIl, trovatoIl) VALUES (?, ?, ?, ?, ?, ?)').run(k, id, String(ordine), ordine, o.letto ? 1 : null, o.nuovo ? 1 : null); b.db.prepare("INSERT INTO copia (id, capitolo, sito, ref, indirizzo) VALUES (?, ?, 'flame', 'c' || ?, 'https://a.test/c')").run(k, k, k); return k }
+}
+const partiti = (b: Awaited<ReturnType<typeof banco>>) => [...new Set(b.richieste.map((u) => Number(u.split('/').at(-2)!.slice(1))))]
+
+test('precedenza: nuovi e da leggere delle serie in lettura, poi le altre serie, poi i già letti', async (t) => {
+  const b = await banco(t), a = serie(b, 2, 'lettura'), p = serie(b, 3, 'pausa')
+  const letto = a(1, { letto: true }), indietro = a(2), ultimo = a(3, { letto: true }), pausa = p(1, { nuovo: true }), leggere = a(4), nuovo = a(5, { nuovo: true })
+  for (const k of [letto, indietro, ultimo, pausa, leggere, nuovo]) b.coda.aggiungi(k)
+  b.coda.avvia(); await finche(() => !b.db.prepare('SELECT 1 FROM coda').get())
+  assert.deepEqual(partiti(b), [nuovo, leggere, pausa, letto, indietro, ultimo])
+})
+
+test('precedenza: chi arriva durante un download passa avanti senza interromperlo', async (t) => {
+  let sblocca = () => {}
+  const b = await banco(t, { immagine: (_, n) => n === 2 ? new Promise((r) => { sblocca = () => r(JPG) }) : JPG }), a = serie(b, 2, 'lettura'), uno = a(1, { letto: true }), due = a(2, { letto: true }), nuovo = a(3, { nuovo: true })
+  b.coda.aggiungiMolte([uno, due]); b.coda.avvia(); await finche(() => b.richieste.length === 2)
+  b.coda.aggiungi(nuovo); assert.equal(b.stato(uno), 'in corso'); sblocca(); await finche(() => !b.db.prepare('SELECT 1 FROM coda').get())
+  assert.deepEqual(partiti(b), [uno, nuovo, due])
+})
+
+test('precedenza: segue lo stato della serie, e un capitolo rinviato non blocca gli altri', async (t) => {
+  const b = await banco(t), a = serie(b, 2, 'lettura'), c = serie(b, 3, 'lettura'), prima = a(1), dopo = c(1), rinviato = c(2, { nuovo: true })
+  b.coda.sospendi(true); b.coda.avvia(); b.coda.aggiungiMolte([prima, dopo, rinviato])
+  b.db.prepare('UPDATE coda SET prossimo = ? WHERE copia = ?').run(Date.now() + 60_000, rinviato); b.db.exec("UPDATE serie SET stato = 'pausa' WHERE id = 2")
+  b.coda.sospendi(false); await finche(() => b.stato(prima) === 'archiviata' && b.stato(dopo) === 'archiviata')
+  assert.deepEqual(partiti(b), [dopo, prima]); assert.equal(b.stato(rinviato), 'in coda')
+})
