@@ -1,4 +1,4 @@
-KOMAHWA 1.4
+KOMAHWA 1.5
 Segue, legge e archivia manga e manhwa sul tuo PC.
 Serve Windows 10 o 11 a 64 bit.
 
@@ -8,11 +8,21 @@ Le istruzioni complete, con le immagini, sono in
 
 SE HAI GIÀ UNA VERSIONE PRECEDENTE
 
-Apri KomaHwa-1.4.0-installa.exe sopra la versione che hai: se
+Apri KomaHwa-1.5.0-installa.exe sopra la versione che hai: se
 KomaHwa è aperto si chiude da solo. Libreria, voti, punto di lettura
 e capitoli restano.
 
-Cosa cambia nella 1.4:
+Cosa cambia nella 1.5:
+- In cima alla libreria "Seleziona tutte" sceglie tutte le serie
+  mostrate dai filtri.
+- Il filtro "Da scaricare" mostra solo le serie a cui manca almeno un
+  capitolo e dice quanti.
+- Con molte serie scelte insieme KomaHwa non si blocca più, e con
+  migliaia di capitoli in coda le pagine restano veloci.
+- Tolto GenzToons, che non si può più usare. I capitoli già salvati
+  restano.
+
+Cosa era cambiato nella 1.4:
 - "Impostazioni, Spazio" alleggerisce i capitoli già salvati: le pagine
   JPEG e PNG diventano AVIF e a occhio non cambiano. I capitoli nuovi e
   quelli ritagliati si convertono da soli, un po' alla volta; puoi
@@ -67,7 +77,7 @@ Cosa era cambiato nella 1.2:
 
 INSTALLARE
 
-1. Apri KomaHwa-1.4.0-installa.exe.
+1. Apri KomaHwa-1.5.0-installa.exe.
 2. Windows può mostrare "PC protetto da Windows", perché il programma
    non ha una firma a pagamento. Se il file ti è arrivato direttamente
    da chi conosci, premi "Ulteriori informazioni" e poi "Esegui comunque".
