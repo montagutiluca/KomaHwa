@@ -10,15 +10,15 @@ export const votoScritto = (v: number) => String(v).replace('.', ',')
 /** Al posto del sito nei filtri: le serie da collegare. */
 export const SENZA_SORGENTE = '-'
 export const ORDINI = { uscita: 'Ultima uscita', leggere: 'Più da leggere', lettura: 'Ultima lettura', titolo: 'Titolo', voto: 'Voto' }
-export type Filtro = { stato: StatoLettura | 'tutte'; testo: string; sito: Sito; etichetta: string; ordine: keyof typeof ORDINI; pronte: boolean; griglia: boolean; /** la ricerca resta dentro lo stato scelto */ soloStato?: boolean }
-export const VUOTO: Filtro = { stato: 'lettura', testo: '', sito: '', etichetta: '', ordine: 'uscita', pronte: false, griglia: false }
+export type Filtro = { stato: StatoLettura | 'tutte'; testo: string; sito: Sito; etichetta: string; ordine: keyof typeof ORDINI; pronte: boolean; /** manca almeno un capitolo da scaricare */ mancano: boolean; griglia: boolean; /** la ricerca resta dentro lo stato scelto */ soloStato?: boolean }
+export const VUOTO: Filtro = { stato: 'lettura', testo: '', sito: '', etichetta: '', ordine: 'uscita', pronte: false, mancano: false, griglia: false }
 
 /** Le fissate prima, dall’ultima fissata; le altre nell’ordine scelto. */
-export function filtra(righe: RigaLibreria[], f: Filtro): RigaLibreria[] {
+export function filtra(righe: RigaLibreria[], f: Filtro, /** capitoli da scaricare di ogni serie, per `mancano` */ quanti: Record<number, number> = {}): RigaLibreria[] {
   const q = perRicerca(f.testo), nomi = new Intl.Collator('it', { numeric: true, sensitivity: 'base' })
   const per: Record<Filtro['ordine'], (r: RigaLibreria) => number> = { titolo: () => 0, uscita: (r) => r.uscitoIl ?? 0, lettura: (r) => r.lettoIl ?? 0, voto: (r) => r.voto ?? 0, leggere: (r) => r.daLeggere }
   return righe.filter((r) => (f.stato === 'tutte' || r.stato === f.stato || (q !== '' && !f.soloStato)) && (!f.sito || (f.sito === SENZA_SORGENTE ? r.siti.length === 0 : r.siti.includes(f.sito))) && (!f.etichetta || r.etichette.includes(f.etichetta))
-    && (!f.pronte || r.pronti > 0) && (!q || [r.titolo, ...r.titoliAlt].some((t) => perRicerca(t).includes(q)))).sort((a, b) => (b.fissataIl ?? 0) - (a.fissataIl ?? 0) || per[f.ordine](b) - per[f.ordine](a) || nomi.compare(a.titolo, b.titolo))
+    && (!f.pronte || r.pronti > 0) && (!f.mancano || (quanti[r.id] ?? 0) > 0) && (!q || [r.titolo, ...r.titoliAlt].some((t) => perRicerca(t).includes(q)))).sort((a, b) => (b.fissataIl ?? 0) - (a.fissataIl ?? 0) || per[f.ordine](b) - per[f.ordine](a) || nomi.compare(a.titolo, b.titolo))
 }
 
 export function inIndirizzo(f: Filtro): string {
@@ -30,7 +30,7 @@ export function daIndirizzo(s: string): Filtro {
   const p = new URLSearchParams(s), stato = p.get('stato') ?? '', ordine = p.get('ordine') ?? ''
   return {
     stato: stato === 'tutte' || Object.hasOwn(STATI, stato) ? stato as Filtro['stato'] : VUOTO.stato, ordine: Object.hasOwn(ORDINI, ordine) ? ordine as Filtro['ordine'] : VUOTO.ordine,
-    testo: p.get('testo') ?? '', sito: p.get('sito') ?? '', etichetta: p.get('etichetta') ?? '', pronte: p.has('pronte'), griglia: p.has('griglia'),
+    testo: p.get('testo') ?? '', sito: p.get('sito') ?? '', etichetta: p.get('etichetta') ?? '', pronte: p.has('pronte'), mancano: p.has('mancano'), griglia: p.has('griglia'),
   }
 }
 

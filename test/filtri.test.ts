@@ -41,3 +41,8 @@ test('cerca un capitolo: prima quello esatto, poi i suoi decimali, poi i numeri 
 test('se il capitolo cercato non c’è si propone il più vicino', () => {
   assert.equal(capitoloVicino(['171', '169.5', '12'], '172'), '171'); assert.equal(capitoloVicino(['171', '169.5', '12'], '30,2'), '12'); assert.equal(capitoloVicino(['1'], 'abc'), undefined); assert.equal(capitoloVicino([], '3'), undefined)
 })
+test('"da scaricare": solo le serie a cui manca almeno un capitolo, insieme agli altri filtri', () => {
+  const m = { 1: 3, 3: 1 }, g = (x: Partial<Filtro>) => filtra(RIGHE, { ...VUOTO, mancano: true, ...x }, m).map((r) => r.id)
+  assert.deepEqual(g({}), [1]); assert.deepEqual(g({ stato: 'tutte' }), [1, 3]); assert.deepEqual(g({ stato: 'tutte', sito: 'drake' }), [])
+  assert.equal(daIndirizzo(inIndirizzo({ ...VUOTO, mancano: true })).mancano, true); assert.equal(daIndirizzo('').mancano, false)
+})

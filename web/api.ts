@@ -15,6 +15,8 @@ export type Scheda = {
 }
 export type { Trovata } from './scelte.ts'
 export type Conteggi = { totale: number; liberi: number; aPagamento: number; registrazione: number }
+/** Ciò che serve al menu, senza l'elenco. */
+export type ContoDownload = { attivi: number; errori: number; archivio: boolean }
 export type StatoDownload = {
   sospesa: boolean
   ferma: 'spazio' | 'archivio' | null; pause: { sito: Sito; motivo: string }[]; archivio: boolean; libero: number | null; usato: number
@@ -64,14 +66,15 @@ export function ascolta(f: (e: Evento | 'tutto') => void) {
 }
 
 const memoria = new Map<string, unknown>()
-export function useDati<T>(url: string, eventi: Evento[], /** niente dati della visita precedente */ fresco = false): { dati?: T; errore?: string; rileggi(): Promise<void> } {
-  const [s, setS] = useState<{ url: string; dati?: T; errore?: string }>(() => ({ url, ...(!fresco && { dati: memoria.get(url) as T }) })), ultimo = useRef(0), chiave = eventi.join()
+export function useDati<T>(/** null: per ora non serve, non si chiede nulla */ url: string | null, eventi: Evento[], /** niente dati della visita precedente */ fresco = false): { dati?: T; errore?: string; rileggi(): Promise<void> } {
+  const [s, setS] = useState<{ url: string | null; dati?: T; errore?: string }>(() => ({ url, ...(!fresco && url !== null && { dati: memoria.get(url) as T }) })), ultimo = useRef(0), chiave = eventi.join()
   const rileggi = useCallback(async () => {
+    if (url === null) return
     const n = ++ultimo.current
     try { const dati = await chiama<T>('GET', url); memoria.set(url, dati); if (n === ultimo.current) setS({ url, dati }) }
     catch (e) { if (n === ultimo.current) setS((x) => ({ url, ...(x.url === url && x.dati !== undefined && { dati: x.dati }), errore: testoErrore(e) })) }
   }, [url])
   useEffect(() => { void rileggi(); return ascolta((e) => { if (e === 'tutto' || chiave.split(',').includes(e)) void rileggi() }) }, [rileggi, chiave])
-  const qui = s.url === url ? s : { dati: fresco ? undefined : memoria.get(url) as T }
+  const qui = s.url === url ? s : { dati: fresco || url === null ? undefined : memoria.get(url) as T }
   return { ...(qui.dati !== undefined && { dati: qui.dati }), ...(s.url === url && s.errore && { errore: s.errore }), rileggi }
 }

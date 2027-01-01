@@ -40,6 +40,8 @@ export interface Libreria {
   scelta(serie: number): (capitolo: number, lingua: Lingua) => number | undefined
   /** Le copie da scaricare per avere tutti i capitoli liberi di una serie, dal primo. Quelle non riuscite si riprovano. */
   mancanti(serie: number): { copia: number; capitolo: number; daLeggere: boolean }[]
+  /** Per ogni serie a cui ne manca almeno uno, quanti capitoli prenderebbe `mancanti`. */
+  quantiMancano(): Record<number, number>
   /** I siti collegati, dal preferito all'ultimo. */
   ordineFonti(serie: number, lingua: Lingua): Sito[]
   scegliLingue(serie: number, lingue: Lingua[]): void
@@ -223,6 +225,8 @@ export function creaLibreria({ db, ora, accoda, manuale, presente = () => true }
         return copia === undefined ? [] : [{ copia, capitolo, daLeggere: c.nuovo === 1 }]
       }))
     },
+    quantiMancano: () => Object.fromEntries(db.prepare(`SELECT c.serie, count(DISTINCT c.id) n FROM capitolo c JOIN serie s ON s.id = c.serie JOIN copia k ON k.capitolo = c.id AND k.accesso = 'libero' AND k.stato IN ('disponibile', 'errore') AND instr(s.lingue, k.lingua)
+      WHERE c.scartatoIl IS NULL AND (k.stato = 'errore' OR NOT EXISTS (SELECT 1 FROM copia x WHERE x.capitolo = c.id AND x.lingua = k.lingua AND x.stato IN ('in coda', 'in corso', 'archiviata'))) GROUP BY c.serie`).all().map((x) => [x.serie, Number(x.n)])),
     // Prima l'ordine delle sorgenti, poi il gruppo preferito.
     sceglieCopia(capitolo, lingua, ordine) {
       const k = db.prepare(`SELECT k.id, k.sito, c.serie FROM copia k JOIN capitolo c ON c.id = k.capitolo LEFT JOIN collegamento l ON l.serie = c.serie AND l.sito = k.sito

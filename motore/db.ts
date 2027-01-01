@@ -71,6 +71,8 @@ CREATE TRIGGER pin_letta AFTER UPDATE OF lettoIl, scartatoIl ON capitolo WHEN EX
 // 12: compressione. `resa`: quanto rendeva la pagina scaricata, in byte di JPEG, così il voto della sorgente non cambia. `lasciata`: ricomprimerla non conviene.
 `ALTER TABLE pagina ADD COLUMN resa INTEGER; ALTER TABLE pagina ADD COLUMN lasciata INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE comprimi (copia INTEGER PRIMARY KEY REFERENCES copia ON DELETE CASCADE, auto INTEGER NOT NULL, originali TEXT NOT NULL CHECK (originali IN ('cestino','elimina')), aggiuntaIl INTEGER NOT NULL)`,
+// 13: le copie di un capitolo in un certo stato. Senza, SQLite partiva dallo stato e scorreva quasi tutta la libreria per ogni capitolo.
+'CREATE INDEX copia_capitolo ON copia (capitolo, stato)',
 ]
 
 /** La struttura che questo programma conosce. */

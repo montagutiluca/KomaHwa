@@ -312,12 +312,17 @@ export function creaApp(p: Parti): Api {
   app.delete<{ Params: { codice: string } }>('/api/campioni/:codice', { schema: { params: oggetto({ codice }) } }, async (r) => { await campioni.chiudi(r.params.codice); return { ok: true } })
 
   // ---- Più serie insieme
-  const mancanti = (serie: number[]) => serie.map((s) => libreria.mancanti(s)), capitoliDi = (l: { capitolo: number }[]) => new Set(l.map((x) => x.capitolo)).size
+  /** Fra una serie e l'altra si lascia rispondere l'app: con tutta la libreria ci vogliono secondi. */
+  async function mancanti(serie: number[]) { const r: ReturnType<typeof libreria.mancanti>[] = []; for (const s of serie) { r.push(libreria.mancanti(s)); await new Promise((ok) => setImmediate(ok)) } return r }
+  /** In coda a gruppi, per lo stesso motivo. */
+  async function accoda(copie: number[]) { for (let i = 0; i < copie.length; i += 1000) { coda.aggiungiMolte(copie.slice(i, i + 1000)); await new Promise((ok) => setImmediate(ok)) } }
+  const capitoliDi = (l: { capitolo: number }[]) => new Set(l.map((x) => x.capitolo)).size
+  app.get('/api/serie/mancanti', async () => libreria.quantiMancano())
   app.post<{ Body: { serie: number[] } }>('/api/serie/mancanti', { schema: { body: oggetto({ serie: ids }) } }, async (r) => {
-    const m = mancanti(r.body.serie); return { tutti: capitoliDi(m.flat()), daLeggere: capitoliDi(m.flat().filter((x) => x.daLeggere)), serie: m.filter((x) => x.length).length }
+    const m = await mancanti(r.body.serie); return { tutti: capitoliDi(m.flat()), daLeggere: capitoliDi(m.flat().filter((x) => x.daLeggere)), serie: m.filter((x) => x.length).length }
   })
   app.post<{ Body: { serie: number[]; quali: 'tutti' | 'daLeggere' } }>('/api/serie/scarica', { schema: { body: oggetto({ serie: ids, quali: { enum: ['tutti', 'daLeggere'] } }) } }, async (r) => {
-    const l = mancanti(r.body.serie).flat().filter((x) => r.body.quali === 'tutti' || x.daLeggere); coda.aggiungiMolte(l.map((x) => x.copia)); avvisa('serie'); return { aggiunti: capitoliDi(l) }
+    const l = (await mancanti(r.body.serie)).flat().filter((x) => r.body.quali === 'tutti' || x.daLeggere); await accoda(l.map((x) => x.copia)); avvisa('serie'); return { aggiunti: capitoliDi(l) }
   })
 
   // ---- Capitoli e lettura
@@ -409,6 +414,8 @@ export function creaApp(p: Parti): Api {
         ORDER BY k.stato = 'in corso' DESC, precedenza, q.aggiuntaIl, c.serie, c.ordine`).all().map((x) => ({ ...x, salvato: x.salvato === 1, ...(avanti.has(Number(x.copia)) && { avanzamento: avanti.get(Number(x.copia)) }) })),
     }
   })
+  // Il menu è in ogni pagina e si aggiorna a ogni pagina scaricata: con decine di migliaia di capitoli l'elenco intero pesa megabyte.
+  app.get('/api/coda/conto', async () => ({ ...db.prepare("SELECT count(*) attivi, count(*) FILTER (WHERE k.stato = 'errore') errori FROM coda q JOIN copia k ON k.id = q.copia").get(), archivio: await archivio.pronto() }))
   app.put<{ Body: { sospesa: boolean } }>('/api/coda', { schema: { body: oggetto({ sospesa: { type: 'boolean' } }) } }, async (r) => { coda.sospendi(r.body.sospesa); return { ok: true } })
   app.post<{ Params: { id: number } }>('/api/coda/:id/riprova', { schema: conId }, async (r) => { coda.riprova(r.params.id); return { ok: true } })
   app.delete<{ Params: { id: number } }>('/api/coda/:id', { schema: conId }, async (r) => { coda.togli(r.params.id); return { ok: true } })

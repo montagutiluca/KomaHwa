@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './stile/colori.css'
 import './stile/stile.css'
 import { Accesso } from './Accesso.tsx'
-import { chiama, useDati, type StatoAccesso, type StatoDownload } from './api.ts'
+import { chiama, useDati, type StatoAccesso, type ContoDownload } from './api.ts'
 import { app } from './app.ts'
 import { Barra } from './Barra.tsx'
 import { A, ConAvvisi, Ic, Marchio, Riparo, ricordaLibreria, useIndirizzo, vai, type Icona } from './base.tsx'
@@ -24,7 +24,7 @@ import { applicaTema } from './tema.ts'
 const VOCI: [string, Icona, string][] = [['/', 'libro', 'Libreria'], ['/novita', 'campana', 'Novità'], ['/download', 'scarica', 'Download'], ['/impostazioni', 'ruota', 'Impostazioni']]
 
 function App() {
-  const u = useIndirizzo(), qui = u.pathname, { dati: coda } = useDati<StatoDownload>('/api/coda', ['coda', 'fonti']), errori = coda?.righe.filter((r) => r.stato === 'errore').length ?? 0, attivi = coda?.righe.length ?? 0, { dati: uscite } = useDati<StatoUscite>('/api/novita/stato', ['novita', 'serie']), nuove = uscite?.daVedere ?? 0
+  const u = useIndirizzo(), qui = u.pathname, { dati: coda } = useDati<ContoDownload>('/api/coda/conto', ['coda', 'fonti']), errori = coda?.errori ?? 0, attivi = coda?.attivi ?? 0, { dati: uscite } = useDati<StatoUscite>('/api/novita/stato', ['novita', 'serie']), nuove = uscite?.daVedere ?? 0
   const [scuro, setScuro] = useState(document.documentElement.dataset.tema === 'scuro'), id = /^\/serie\/(\d+)$/.exec(qui)?.[1]
   useEffect(() => { const f = () => setScuro(document.documentElement.dataset.tema === 'scuro'); addEventListener('kh:tema', f); return () => removeEventListener('kh:tema', f) }, [])
   useEffect(() => {

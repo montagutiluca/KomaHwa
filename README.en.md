@@ -70,7 +70,7 @@ Some sites are saved only by hand, one chapter at a time: open the site from the
 
 ### 5. Manage series and chapters
 
-- In the library, **Seleziona** (select) acts on several series at once. The icons under the title open the series on that site.
+- In the library, **Seleziona** (select) acts on several series at once and **Seleziona tutte** (select all) picks the ones shown by the filters. **Da scaricare** (to download) shows only series missing at least one chapter. The icons under the title open the series on that site.
 - On the series page you find a chapter by number and tick as many as you like: read, unread, **Scarica** (download), **Esporta** (export as CBZ), or **Scarta** (discard) if you do not want them.
 - The magnifier on the cover shows the covers of all sites side by side.
 

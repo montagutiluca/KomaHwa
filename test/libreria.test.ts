@@ -96,3 +96,11 @@ test('una sola voce per sito: un’altra edizione mescolerebbe i suoi numeri ai 
   assert.equal(l.simile(volumi), undefined); assert.equal(l.simile(S('A', 'drake'))?.id, s)
 })
 test('una serie nuova parte da leggere', () => { const { l } = nuova(); l.aggiungi(S('A'), 'avvisa'); assert.equal(l.elenco(tutti)[0]!.stato, 'daLeggere') })
+test('i mancanti di una serie si cercano capitolo per capitolo, senza scorrere tutte le copie della libreria', () => {
+  const { db, l } = nuova(), s = l.aggiungi(S('A'), 'avvisa'); l.collega(s, S('B', 'drake'))
+  l.aggiornaCapitoli(s, 'flame', [C('1'), C('2')]); l.aggiornaCapitoli(s, 'drake', [C('1'), C('2')])
+  const chieste = new Set<string>(), spia = new Proxy(db, { get: (d, k) => k === 'prepare' ? (q: string) => { chieste.add(q); return d.prepare(q) } : Reflect.get(d, k).bind?.(d) ?? Reflect.get(d, k) })
+  assert.equal(creaLibreria({ db: spia, ora: () => 1000, manuale: () => false, accoda() {} }).mancanti(s).length, 2)
+  const passi = [...chieste].flatMap((q) => db.prepare('EXPLAIN QUERY PLAN ' + q).all().map((p) => String(p.detail)))
+  assert.deepEqual(passi.filter((p) => /copia_stato|SCAN (k|copia)\b/.test(p)), [])
+})

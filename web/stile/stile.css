@@ -266,3 +266,7 @@ body:has(.lavora) main { padding-bottom: 150px } body:has(.barra-scelta) .lavora
   .lavora { bottom: 76px } .lavora .b span { display: none } .lavora .b { width: 44px; padding: 0 } body:has(.lavora) main { padding-bottom: 200px } body:has(.lavora) .messaggio { bottom: 190px }
 }
 @media (forced-colors: active) { .quota i { background: CanvasText } .quota i + i { background: GrayText } }
+/* Seleziona tutte: in cima all'elenco, allineata alle caselle. Dove le caselle non ci sono compare con "Seleziona". */
+.tutte { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 4px 16px; border-bottom: 1px solid var(--bordo); cursor: pointer } .tutte input { width: 18px; height: 18px; margin: 0; flex: none } .tutte b { font-weight: 600 } .elenco.sola { margin-bottom: 18px } .sola .tutte { border: 0 } .mancano { color: var(--accento); font-size: 13px; font-weight: 600 }
+@media (max-width: 1000px) { .elenco:not(.scegliendo) > .tutte, .elenco.sola:not(.scegliendo) { display: none } .tutte { gap: 14px } .tutte input { width: 22px; height: 22px } }
+@media (max-width: 640px) { .tutte { padding: 4px 12px; gap: 12px } .tutte input { width: 24px; height: 24px } }

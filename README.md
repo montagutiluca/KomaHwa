@@ -68,7 +68,7 @@ Alcuni siti si salvano solo a mano, un capitolo alla volta: apri il sito dalla f
 
 ### 5. Gestire serie e capitoli
 
-- Nella libreria **Seleziona** agisce su più serie insieme. Le icone sotto il titolo aprono la serie sul sito.
+- Nella libreria **Seleziona** agisce su più serie insieme e **Seleziona tutte** sceglie quelle mostrate dai filtri. **Da scaricare** mostra solo le serie a cui manca almeno un capitolo. Le icone sotto il titolo aprono la serie sul sito.
 - Nella pagina della serie cerchi un capitolo per numero e ne spunti quanti vuoi: letti, da leggere, **Scarica**, **Esporta** in CBZ, oppure **Scarta** se non ti interessano.
 - La lente sulla copertina affianca quelle dei vari siti.
 
