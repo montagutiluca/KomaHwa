@@ -2,8 +2,9 @@
  * Siti tolti da KomaHwa. Non si riaggiungono e non se ne controlla più l'accesso: gli id non si riusano.
  * - tapas: il sito chiude (dicembre 2026).
  * - thunder (en-thunderscans.com) e violet (violetmanga.com): dal 31 dicembre 2026 non accettano i programmi.
+ * - genz (genztoons.net): dal 1 gennaio 2027 non accetta i programmi. Le sue serie si trovano anche sulle altre fonti: non serve neppure il salvataggio a mano.
  */
-export const DEPRECATI = ['tapas', 'thunder', 'violet']
+export const DEPRECATI = ['tapas', 'thunder', 'violet', 'genz']
 
 /**
  * Siti candidati che non accettano i programmi: verificati il 31 dicembre 2026 e mai aggiunti, quindi senza id.

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { creaAtsumaru } from '../fonti/atsumaru.ts'
 import { creaDeathToll } from '../fonti/deathtoll.ts'
 import { creaDrake } from '../fonti/drake.ts'
-import { creaGenz } from '../fonti/genz.ts'
 import { decodifica, leggiData, leggiNumero, testo } from '../fonti/html.ts'
 import { creaMadara } from '../fonti/madara.ts'
 import type { Sorgente } from '../fonti/tipi.ts'
@@ -77,16 +76,6 @@ test('Madara: registrazione, romanzi e immagini protette', async () => {
   await assert.rejects(madara({ [S + 'chapter-1/']: 'madara-romanzo.html' }, o).f.pagine('the-retired-captain-opens-a-bookshop/chapter-1'), errore('formato', /^È un romanzo in testo: KomaHwa archivia solo capitoli a immagini$/)); await assert.rejects(madara({ [G + '/project/b/chapter-8/']: 'madara-protetto.html' }, o).f.pagine('b/chapter-8'), errore('formato', /protette/))
 })
 
-// ---- GenzToons
-test('GenzToons: serie, ricerca, capitoli e pagine', async () => {
-  const G = 'https://genztoons.net', S = 'even-the-moon-keeper-takes-the-night-bus', r = da({ [`${G}/${S}`]: 'genz-serie.html', [`${G}/?_chapters_html=1&series_uid=144fafe84c4&series_slug=${S}`]: 'genz-capitoli.json', [`${G}/${S}-chapter-1`]: 'genz-capitolo.html', [`${G}/?browse&q=keeper`]: 'genz-cerca.html' }), f = creaGenz(r.rete)
-  assert.equal(f.riconosci(`${G}/${S}`), S); assert.equal(f.riconosci(`${G}/${S}-chapter-1`), S); assert.equal(f.riconosci(`${G}/recently-updated`), null); const s = await f.serie(S); assert.equal(s.titolo, 'Even the Moon Keeper Takes the Night Bus'); assert.ok(s.copertina!.startsWith('https://wsrv.nl/'))
-  assert.deepEqual((await f.cerca('keeper')).map((x) => x.ref), [S]); const c = await f.capitoli(S); assert.deepEqual(c.map((x) => [x.numero, x.accesso]), [['114', 'pagamento'], ['113', 'pagamento'], ['2', 'libero'], ['1', 'libero']]); assert.equal(c[3]!.uscitoIl, 1742641817000)
-  const p = await f.pagine(`${S}-chapter-1`); assert.equal(p.length, 3); assert.equal(p[0]!.url, 'https://cdn.meowing.org/uploads/kYKvw4v2MrF')
-  const senza = creaGenz(reteFinta((u) => u.includes('_chapters_html') ? new TextEncoder().encode('{"success":true,"chapter_count":0,"rows_html":""}') : campione('genz-serie.html')).rete); assert.deepEqual(await senza.capitoli(S), []) // il sito dichiara che non ce ne sono
-  await assert.rejects(creaGenz(reteFinta(() => new TextEncoder().encode('<script>window.__READER_LOCKED__ = true</script>')).rete).pagine(`${S}-chapter-114`), errore('formato', /pagamento/))
-})
-
 // ---- Death Toll
 test('Death Toll: serie, elenco, capitoli dal lettore e pagine nascoste escluse', async () => {
   const D = 'https://reader.deathtollscans.net', S = 'the_chronicle_of_nine_harbors', r = da({ [`${D}/series/${S}/`]: 'deathtoll-serie.html', [`${D}/read/${S}/en/4/21/`]: 'deathtoll-capitolo.html', [D + '/directory/']: 'deathtoll-elenco.html', [D + '/directory/2/']: 'deathtoll-elenco.html' }), f = creaDeathToll(r.rete, ora)
@@ -97,8 +86,8 @@ test('Death Toll: serie, elenco, capitoli dal lettore e pagine nascoste escluse'
 })
 
 test('ogni nuova fonte: pagina cambiata = errore di formato; riferimenti estranei = nessuna richiesta', async () => {
-  const vuota = () => reteFinta(() => new TextEncoder().encode('<html></html>')), tutte = (r: ReturnType<typeof vuota>): Sorgente[] => [creaDrake(r.rete), creaAtsumaru(r.rete), creaMadara(r.rete, ora, { sito: 'gdscans', base: GD, percorso: 'manga', ajax: true }), creaGenz(r.rete), creaDeathToll(r.rete, ora)]
-  const cap = ['x/1', 'x/y', 'x/ch-1', 'x-chapter-1', 'x/en/0/1']
+  const vuota = () => reteFinta(() => new TextEncoder().encode('<html></html>')), tutte = (r: ReturnType<typeof vuota>): Sorgente[] => [creaDrake(r.rete), creaAtsumaru(r.rete), creaMadara(r.rete, ora, { sito: 'gdscans', base: GD, percorso: 'manga', ajax: true }), creaDeathToll(r.rete, ora)]
+  const cap = ['x/1', 'x/y', 'x/ch-1', 'x/en/0/1']
   for (const [i, f] of tutte(vuota()).entries()) for (const [n, p] of Object.entries({ serie: f.serie('x'), capitoli: f.capitoli('x'), pagine: f.pagine(cap[i]!) })) await assert.rejects(p, errore('formato'), `${f.sito} ${n}`)
   const r = vuota(); for (const f of tutte(r)) for (const x of ['../x', 'x/../../y', 'x?y=1', 'https://a.test/', '']) { await assert.rejects(f.serie(x), errore('formato'), f.sito); await assert.rejects(f.pagine(x), errore('formato'), f.sito) }
   assert.equal(r.richieste.length, 0)

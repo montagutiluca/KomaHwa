@@ -112,7 +112,7 @@ In **Impostazioni > Spazio** scegli le serie da comprimere. Gli originali vanno 
 
 | Modo | Siti |
 |---|---|
-| Automatico | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, GenzToons, Death Toll, Weeb Central, Aqua Manga |
+| Automatico | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Death Toll, Weeb Central, Aqua Manga |
 | Ricerca e nuovi capitoli automatici, salvataggio a mano | Webtoon, Tappytoon (solo i primi 40 capitoli in elenco) |
 | Solo a mano | Asura, Hive Toons, KS Scans, StoneScape |
 

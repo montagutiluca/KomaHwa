@@ -4,7 +4,6 @@ import { creaAtsumaru } from './atsumaru.ts'
 import { creaDeathToll } from './deathtoll.ts'
 import { creaDrake } from './drake.ts'
 import { creaFlame } from './flame.ts'
-import { creaGenz } from './genz.ts'
 import { creaHive } from './hive.ts'
 import * as loghi from './loghi.ts'
 import { catturaMadara, creaMadara } from './madara.ts'
@@ -19,7 +18,7 @@ import { creaWeeb } from './weeb.ts'
 // Regole: un `id` non cambia mai, neppure se il sito cambia indirizzo; i `ref` non contengono il dominio;
 // da qui si importa solo da `comune/`, e da `motore/` solo tipi.
 const pacchetto: Pacchetto = {
-  versione: '2026.12.31.4', contratto: 1,
+  versione: '2027.1.1', contratto: 1,
   fonti: [
     { id: 'flame', nome: 'Flame', modo: 'auto', logo: loghi.flame, crea: (c) => creaFlame(c.rete, c.ora) },
     { id: 'mangadex', nome: 'MangaDex', modo: 'auto', logo: loghi.mangadex, crea: (c) => creaMangaDex(c.rete, c) },
@@ -28,7 +27,6 @@ const pacchetto: Pacchetto = {
     { id: 'gdscans', nome: 'GD Scans', modo: 'auto', logo: loghi.gdscans, crea: (c) => creaMadara(c.rete, c.ora, { sito: 'gdscans', base: 'https://gdscans.com', percorso: 'manga', ajax: true }) },
     { id: 'tritinia', nome: 'Tritinia', modo: 'auto', logo: loghi.tritinia, crea: (c) => creaMadara(c.rete, c.ora, { sito: 'tritinia', base: 'https://tritinia.org', percorso: 'manga', ajax: true }) },
     { id: 'manhuaplus', nome: 'ManhuaPlus', modo: 'auto', logo: loghi.manhuaplus, crea: (c) => creaMadara(c.rete, c.ora, { sito: 'manhuaplus', base: 'https://manhuaplus.com', percorso: 'manga', ajax: false }) },
-    { id: 'genz', nome: 'GenzToons', modo: 'auto', logo: loghi.genz, crea: (c) => creaGenz(c.rete) },
     { id: 'deathtoll', nome: 'Death Toll', modo: 'auto', logo: loghi.deathtoll, crea: (c) => creaDeathToll(c.rete, c.ora) },
     { id: 'weeb', nome: 'Weeb Central', modo: 'auto', logo: loghi.weeb, crea: (c) => creaWeeb(c.rete) },
     { id: 'aqua', nome: 'Aqua Manga', modo: 'auto', logo: loghi.aqua, crea: (c) => creaAqua(c.rete, c.ora) },

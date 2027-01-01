@@ -6,7 +6,6 @@ import { creaAsura } from '../fonti/asura.ts'
 import { creaAtsumaru } from '../fonti/atsumaru.ts'
 import { creaDrake } from '../fonti/drake.ts'
 import { creaFlame } from '../fonti/flame.ts'
-import { creaGenz } from '../fonti/genz.ts'
 import { informa } from '../fonti/html.ts'
 import { creaMadara } from '../fonti/madara.ts'
 import { creaMangaDex } from '../fonti/mangadex.ts'
@@ -51,10 +50,6 @@ test('Madara', async () => {
   const riga = (n: string, v: string) => `<div class="post-content_item"><div class="summary-heading"> <h5> ${n} </h5> </div> <div class="summary-content"> ${v} </div> </div>`
   const m = `<div class="post-title"><h1>Il faro</h1></div>${riga('Author(s)', '<div class="author-content"> <a rel="tag">Uno</a> </div>')}${riga('Genre(s)', '<div class="genres-content"> <a href="x" rel="tag">Drama</a>, <a href="y" rel="tag">Josei</a> </div>')}${riga('Type', 'Manga')}${riga('Release', '<a rel="tag">2022</a>')}${riga('Status', 'OnGoing')}<div class="description-summary"> <div class="summary__content show-more"> <p>Un faro.</p><p>E il mare.</p> </div> <div class="c-content-readmore">Show more</div></div>`
   assert.deepEqual(await info((r) => creaMadara(r, ora, { sito: 'gdscans', base: 'https://gdscans.com', percorso: 'manga', ajax: true }), 'il-faro', m), { pubblicazione: 'corso', sinossi: 'Un faro.\n\nE il mare.', tag: ['Drama', 'Josei'], tipo: 'Manga', anno: 2022, autori: ['Uno'] })
-})
-test('GenzToons', async () => {
-  const casella = (n: string, v: string) => `<div class="p"><div class="text-xs">${n}</div> <div class="flex"> <span class="w-2"></span> <span class="b">${v}</span> </div></div>`
-  assert.deepEqual(await info(creaGenz, 'il-faro', `<h1>Il faro</h1>${casella('Status', 'Ongoing')}${casella('Type', 'MANHWA')}<span class="t">Author</span> </div> <span class="r">Uno</span><p id="series-desc" class="x"> Un faro. </p><div id="chapters-list"></div>`), { pubblicazione: 'corso', sinossi: 'Un faro.', tipo: 'Manhwa', autori: ['Uno'] })
 })
 test('Webtoon e Tappytoon', async () => {
   const u = 'https://www.webtoons.com/en/fantasy/il-faro/list?title_no=7', w = (g: string) => `<meta property="og:title" content="Il faro" /><link rel="canonical" href="${u}" /><h2 class="genre g_fantasy">Fantasy</h2><div class="author_area"> Uno <button type="button">author info</button></div><p class="day_info"><span class="txt_ico_up">UP</span>${g}</p><p class="summary">Un faro. </p>`

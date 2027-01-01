@@ -53,7 +53,7 @@ test('migliore qualità sceglie il punteggio più alto, la scelta a mano prevale
   const q = x.db.prepare("INSERT INTO qualita (serie, sito, lingua, capitolo, punteggio, incompleta, misure, il) VALUES (?, ?, 'en', '1', ?, ?, '{}', 1)")
   q.run(s, 'flame', 60, 0); q.run(s, 'mangadex', 90, 0); q.run(s, 'thunder', 99, 1)
   assert.equal(scelta(), 'mangadex'); x.l.scegliSorgente(s, 'flame'); assert.equal(scelta(), 'flame'); x.l.scegliSorgente(s, null); assert.equal(scelta(), 'mangadex')
-  assert.equal(x.l.sceglieCopia(cap, 'it'), undefined); assert.throws(() => x.l.scegliSorgente(s, 'genz'), /non è collegata/)
+  assert.equal(x.l.sceglieCopia(cap, 'it'), undefined); assert.throws(() => x.l.scegliSorgente(s, 'deathtoll'), /non è collegata/)
 })
 test('capitoli per piattaforma: gratuiti, a pagamento, con registrazione', () => {
   const x = nuova(), s = x.l.aggiungi(S('A', 'gourmet'), 'avvisa'); x.l.collega(s, S('A', 'mangadex'))

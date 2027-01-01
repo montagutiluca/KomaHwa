@@ -114,7 +114,7 @@ In **Impostazioni > Spazio** (Settings > Space) you choose which series to compr
 
 | Mode | Sites |
 |---|---|
-| Automatic | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, GenzToons, Death Toll, Weeb Central, Aqua Manga |
+| Automatic | Flame, MangaDex, Drake, Atsumaru, GD Scans, Tritinia, ManhuaPlus, Death Toll, Weeb Central, Aqua Manga |
 | Automatic search and new chapters, saved by hand | Webtoon, Tappytoon (only the first 40 chapters are listed) |
 | By hand only | Asura, Hive Toons, KS Scans, StoneScape |
 
